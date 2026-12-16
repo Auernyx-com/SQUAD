@@ -13,8 +13,12 @@
   because none were verified. The shard's notes now say these two mainly serve
   active duty, Guard and Reserve members.
 - `KNOWN_GAPS.md`: added the 2026-12-15 decision to widen scope past veterans
-  (recruits and active duty), what that does not cover yet, and the drift found
-  between the two copies of the nonprofit scope file.
+  (recruits and active duty), and what that does not cover yet.
+- Synced the two copies of the nonprofit scope file. The maintainer ruled that
+  the MODULES copy (last worked on 2026-09-05) is canonical. It was copied over
+  `GOVERNANCE/SCOPE/auernyx.nonprofit.scope.json`, which had been missing 21
+  tags, the tag hierarchy and the crisis branches since 2026-01-03. Both are now
+  byte-identical.
 - Registry only. Nothing changes on the live site until the worker calls the
   Python side.
 

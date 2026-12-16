@@ -253,15 +253,17 @@ Deployment). What does not exist yet:
   Project Active Duty (only a news article found, not the organization's own
   page).
 
-**Two copies of the nonprofit scope file have drifted.**
-`GOVERNANCE/SCOPE/auernyx.nonprofit.scope.json` and
-`MODULES/RESOURCES_NONPROFITS/GOVERNANCE/auernyx.nonprofit.scope.json` differ:
-the GOVERNANCE/SCOPE copy is missing 21 service tags, the tag hierarchy and the
-crisis branches. The code loads the MODULES copy;
-`tools/qa/validate_nonprofit_registry.py` only falls back to GOVERNANCE/SCOPE if
-the MODULES copy is missing. Found 2026-12-15; `pet_foster_care` was added to
-both, but the older drift was left alone pending a decision on which copy is
-canonical.
+**Two copies of the nonprofit scope file: synced 2026-12-15, still two files.**
+`GOVERNANCE/SCOPE/auernyx.nonprofit.scope.json` had drifted from
+`MODULES/RESOURCES_NONPROFITS/GOVERNANCE/auernyx.nonprofit.scope.json`. It was
+missing 21 service tags, the tag hierarchy and the crisis branches, and had not
+been edited since 2026-01-03. The maintainer ruled that the MODULES copy wins,
+because it is the one that has been worked on. The MODULES copy was copied over
+the old one and both are now byte-identical. The MODULES copy is canonical: edit
+that one, then copy it to GOVERNANCE/SCOPE. Two files are still kept because
+`tools/qa/validate_nonprofit_registry.py` falls back to GOVERNANCE/SCOPE when the
+MODULES copy is missing, so they can drift again. No check enforces that they
+match yet.
 
 ---
 
