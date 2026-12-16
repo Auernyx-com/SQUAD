@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-15 — Military pet foster care resources
+
+- New service tag `pet_foster_care`, added under a clerk override approved by
+  the maintainer. Added to both nonprofit scope files and to
+  `nonprofit_record.schema.json`. It stands alone (no parent in
+  `tag_hierarchy`).
+- `DATA/US.json`: added Operation Foster (formerly PACT for Animals) and Dogs on
+  Deployment. Both are free volunteer foster or boarding networks for pets
+  while the owner is away on military duty. Details come from each
+  organization's own website, read 2026-12-15. Phone numbers are left empty
+  because none were verified. The shard's notes now say these two mainly serve
+  active duty, Guard and Reserve members.
+- `KNOWN_GAPS.md`: added the 2026-12-15 decision to widen scope past veterans
+  (recruits and active duty), and what that does not cover yet.
+- Synced the two copies of the nonprofit scope file. The maintainer ruled that
+  the MODULES copy (last worked on 2026-09-05) is canonical. It was copied over
+  `GOVERNANCE/SCOPE/auernyx.nonprofit.scope.json`, which had been missing 21
+  tags, the tag hierarchy and the crisis branches since 2026-01-03. Both are now
+  byte-identical.
+- Registry only. Nothing changes on the live site until the worker calls the
+  Python side.
+
 ## 2026-09-04 to 2026-09-08 — Independent Security & Correctness Audit
 
 A multi-day, multi-round independent audit (fresh-agent cold reads, every finding

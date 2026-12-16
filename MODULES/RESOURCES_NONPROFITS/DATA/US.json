@@ -2,7 +2,7 @@
   "region_id": "US",
   "country": "US",
   "region_label": "United States — National",
-  "notes": "National-level shard. Providers here are available to all US veterans regardless of location. State and regional shards take precedence — this shard loads last as the universal fallback.",
+  "notes": "National-level shard. Providers here are available nationwide regardless of location. Most serve all US veterans; the military pet foster care providers (pet_foster_care tag) mainly serve active duty, Guard and Reserve members, with some veteran coverage. See each provider's notes. State and regional shards take precedence — this shard loads last as the universal fallback.",
   "expansion_note": "Add state shards under DATA/US/{STATE}.json. National providers only belong here if they operate in every state or provide virtual/phone services nationwide.",
   "providers": [
     {
@@ -108,6 +108,33 @@
       "urls": ["https://www.servicewomen.org"],
       "phones": [],
       "source_hints": ["servicewomen.org"]
+    },
+    {
+      "provider_id": "US/national/operation-foster",
+      "name": "Operation Foster (formerly PACT for Animals)",
+      "org_type": "nonprofit",
+      "coverage_counties": [],
+      "cities": [],
+      "services": ["pet_foster_care"],
+      "va_visibility": "low",
+      "notes": "Free volunteer foster homes for dogs and cats, nationwide, while the owner is away for military reasons (deployment, training, PCS, reassignment) or in serious medical treatment. Foster stays run 6 weeks to 2 years. Pets must be at least 1 year old, spayed or neutered, current on shots, and not aggressive; no puppies or kittens. The owner pays for food, supplies and vet care. Apply online at operationfoster.org/apply-for-foster-care. The website does not mention new recruits or basic training by name; ask the organization directly. Website checked 2026-12-15.",
+      "urls": ["https://operationfoster.org", "https://operationfoster.org/apply-for-foster-care/"],
+      "phones": [],
+      "emails": ["info@pactforanimals.org"],
+      "source_hints": ["operationfoster.org/faqs", "pactforanimals.org redirects to operationfoster.org"]
+    },
+    {
+      "provider_id": "US/national/dogs-on-deployment",
+      "name": "Dogs on Deployment",
+      "org_type": "nonprofit",
+      "coverage_counties": [],
+      "cities": [],
+      "services": ["pet_foster_care"],
+      "va_visibility": "low",
+      "notes": "Free national network that matches service members with volunteer pet boarders during deployment, training orders, PCS and other service commitments. Serves active duty (all branches), Reserve and National Guard with orders, and some honorably discharged veterans who meet the organization's criteria. Dogs, cats, rabbits and other small pets. The owner pays for food, supplies and vet care; a separate grant fund helps with some vet costs. The application needs a Command Verification Form signed by an E-7 or O-4 or above, and approval takes about 2 to 3 weeks. The website does not mention new recruits or basic training by name; ask the organization directly. Website checked 2026-12-15.",
+      "urls": ["https://www.dogsondeployment.org", "https://www.dogsondeployment.org/hero-pet-boarding-network/"],
+      "phones": [],
+      "source_hints": ["dogsondeployment.org/faq", "dogsondeployment.org/hero-pet-boarding-network"]
     }
   ]
 }
