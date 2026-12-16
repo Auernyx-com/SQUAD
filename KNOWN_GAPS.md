@@ -2,7 +2,7 @@
 
 This document tracks what we know is incomplete, unverified, or not yet built.
 It exists so that anyone reviewing this project sees the honest state before they
-have to dig for it. Last updated: 2026-09-08.
+have to dig for it. Last updated: 2026-12-15.
 
 ---
 
@@ -229,6 +229,39 @@ a KV store and triggers an email. A human (currently just the project maintainer
 has to review it, verify the correction, and update the relevant shard. There is
 no automated pipeline from feedback to shard update. This is appropriate for a
 beta but will not scale.
+
+**Scope is widening past veterans (decided 2026-12-15, not built out).**
+SQUAD was built for veterans. On 2026-12-15 the maintainer decided it may also
+serve people still in uniform and people about to enlist, starting with
+military pet foster care (a recruit with a pet and nowhere to keep it during
+basic training or deployment). What exists so far: a `pet_foster_care` service
+tag and two national providers in `DATA/US.json` (Operation Foster and Dogs on
+Deployment). What does not exist yet:
+- No division and no questionnaire option reaches `pet_foster_care`. It can
+  only be found by searching the registry directly (`--service pet_foster_care`).
+- The questionnaire, divisions and system prompt all assume the user is a
+  veteran. None of them ask whether someone is a recruit or on active duty.
+- Neither provider's website says it serves new recruits or basic training by
+  name. Dogs on Deployment needs a form signed by an E-7 or O-4 or above, which
+  someone who has not shipped yet may not be able to get. Both notes tell the
+  user to ask the organization directly.
+- Like every registry change, this does not reach the live site until the
+  worker calls the Python side (see the top technical gap).
+- Not added: Guardian Angels for Soldier's Pet (website would not load on
+  2026-12-15; a 2013 archived page said recruits in basic and advanced training
+  do not count as active duty until graduation) and Arizona Humane Society
+  Project Active Duty (only a news article found, not the organization's own
+  page).
+
+**Two copies of the nonprofit scope file have drifted.**
+`GOVERNANCE/SCOPE/auernyx.nonprofit.scope.json` and
+`MODULES/RESOURCES_NONPROFITS/GOVERNANCE/auernyx.nonprofit.scope.json` differ:
+the GOVERNANCE/SCOPE copy is missing 21 service tags, the tag hierarchy and the
+crisis branches. The code loads the MODULES copy;
+`tools/qa/validate_nonprofit_registry.py` only falls back to GOVERNANCE/SCOPE if
+the MODULES copy is missing. Found 2026-12-15; `pet_foster_care` was added to
+both, but the older drift was left alone pending a decision on which copy is
+canonical.
 
 ---
 
