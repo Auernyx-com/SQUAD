@@ -217,6 +217,9 @@ jobs:
           fi
           git commit -m "chore: add governance authorization for PR #${{ github.event.pull_request.number }}"
           git push
+          # GitHub starts no check runs for a push made with the built-in
+          # token, so this bot commit becomes the PR head without `test`.
+          echo "::warning::Authorization record pushed by the bot. Required checks (test) won't run on this commit: push one more commit of your own (git commit --allow-empty -m 'ci: re-run checks'). To avoid this next time, open PRs with tools/open-pr.sh."
 
       # Independent-audit finding (2026-09-07, round 8, critical): ci_gate.py
       # used to accept ANY well-formed authorization record whose
@@ -237,17 +240,29 @@ jobs:
       # job-to-job data plane (needs.auto-authorize.outputs.*) -- a value an
       # attacker's own PR-branch commits cannot inject, unlike git commit
       # author/committer metadata, which is trivially spoofable locally.
+      #
+      # The record is found by what THIS PR adds (base...HEAD), not by file
+      # name, so a record committed by the author in the PR's first push
+      # (tools/open-pr.sh, named by branch because the PR number doesn't
+      # exist yet) is vouched for the same way as one this job pushed.
+      # Trust still comes only from is_allowed above, recomputed live this
+      # run. Exactly one record or nothing is vouched (gate fails closed).
+      # Ported from auernyx-agent-mk2 PR #208.
       - name: Determine trusted record commit
         id: record-commit
         if: steps.check-allowlist.outputs.is_allowed == 'true'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          RECORD_FILE=$(ls governance/alteration-program/authorization/records/*-pr-"${PR_NUMBER}".json 2>/dev/null | head -n1 || true)
-          if [ -z "$RECORD_FILE" ]; then
-            echo "No authorization record file found for PR #${PR_NUMBER} -- nothing to vouch for."
+          RECORDS=$(git diff --name-only --diff-filter=AM "${BASE_SHA}...HEAD" \
+            | grep -E "^governance/alteration-program/authorization/records/.*\.json$" || true)
+          COUNT=$(printf '%s' "$RECORDS" | grep -c . || true)
+          if [ "$COUNT" -ne 1 ]; then
+            echo "PR #${PR_NUMBER} adds ${COUNT} authorization records (need exactly 1) -- nothing vouched."
             exit 0
           fi
+          RECORD_FILE="$RECORDS"
           RECORD_SHA=$(git log -1 --format=%H -- "$RECORD_FILE")
           echo "record_commit_sha=${RECORD_SHA}" >> "$GITHUB_OUTPUT"
           echo "Vouching for ${RECORD_FILE} at commit ${RECORD_SHA} (is_allowed=true this run)."
@@ -278,8 +293,11 @@ jobs:
                 '✅ **Authorization Record Auto-Created**\n\n' +
                 'A governance authorization record has been automatically created for this PR ' +
                 `by ${byLine} from the authorized allowlist.\n\n` +
-                'The `gate` check will run after this job completes and should pass. ' +
-                '**No further action is needed.**'
+                'GitHub runs no checks on a commit the bot pushes, so the required `test` ' +
+                'check will not report on it. **Push one more commit of your own** ' +
+                '(`git commit --allow-empty -m "ci: re-run checks"`) and every check runs. ' +
+                'Next time, open the PR with `tools/open-pr.sh`: it commits the record in ' +
+                'your first push, so this step never happens.'
             })
 
   # Runs after auto-authorize (or after it is skipped). Checks out the latest
