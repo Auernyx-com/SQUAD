@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-12-17 — Gate: record goes in the author's first push (port of Mk2 #208)
+
+Every auto-authorized PR sat BLOCKED (#78, #79, #80). auto-authorize pushed
+the authorization record as github-actions[bot]; GitHub starts no check runs
+for a push made with the built-in token (PR #80's bot commit b741f05 had 0
+jobs), so the required `test` check never reported on the PR head. The fix
+was a hand-pushed extra commit on every PR.
+
+- **`tools/open-pr.sh` (new):** writes the record (named by branch, since the
+  PR number doesn't exist yet), commits it as the author, pushes, opens the
+  PR. The bot then finds a record and pushes nothing, so every required check
+  runs on the first push. It refuses to run on `main`, with uncommitted
+  changes, or for a login not on the `main`-branch allowlist (same copy the
+  workflow trusts, C31). No Dependabot backfill: SQUAD has no Dependabot.
+- **`squad-alteration-gate.yml`:** the "Determine trusted record commit" step
+  finds the record by what the PR adds (`base...HEAD`), exactly one or
+  nothing, instead of by a `*-pr-<N>.json` file name. Trust still comes only
+  from the live `is_allowed` check on that run.
+- **Bot push stays as the fallback** (PRs opened by hand or by someone not on
+  the allowlist). Its PR comment used to say "No further action is needed",
+  which was not true; it now says to push one more commit, and points to
+  `tools/open-pr.sh`. The step also logs a warning saying the same.
+- **`tools/ci_gate.py` unchanged:** it trusts only the commit SHA auto-
+  authorize vouches for, never the file name. Checked by hand: a branch-named
+  record passes with the right SHA and fails closed with an empty or wrong one.
+- **Tests:** `tests/test_alteration_gate_workflow.py` gains 13 tests, one of
+  which runs the step's own shell against a throwaway git repo (one record
+  vouched; zero or two records, nothing vouched). The 4 step tests fail
+  against the old workflow. No secrets added.
+
 ## 2026-12-17 — Fuzz test fixes (FZ1-FZ8)
 
 A local fuzz test threw random and hostile input at the bridge and the
