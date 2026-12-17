@@ -29,7 +29,12 @@ from local_resources import find_local_resources, format_local_resource_line  # 
 REQUIRED_FIELDS = {"discharge"}
 
 VALID_DISCHARGE = {"honorable", "general", "other_than_honorable", "dishonorable", "unknown"}
-VALID_ERA = {"post_9_11", "gulf_war", "vietnam", "korea", "peacetime", "unknown"}
+# Code check 2026-12-16, C18: "cold_war" and "wwii" added so one era value
+# from the questionnaire bridge is valid in both this router and Toxic
+# Exposure (the bridge used to send "peacetime", which Toxic rejects).
+# VaBenefits_v0_1 only branches on post_9_11/unknown, so they route the same
+# as "peacetime".
+VALID_ERA = {"post_9_11", "gulf_war", "vietnam", "korea", "cold_war", "wwii", "peacetime", "unknown"}
 
 
 @dataclass(frozen=True)
