@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import atexit
 import os as _os_tmp
 import shutil as _shutil_tmp
 import tempfile

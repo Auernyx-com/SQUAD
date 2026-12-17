@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-17 — Divisions run in order; Code Quality tidy-ups
+
+- **Same intake, same answer.** The coordinator ran divisions in a thread
+  pool and gathered results in the order they finished, so the same intake
+  gave a differently ordered primary path, next steps and contacts from run
+  to run (10 local runs of an 8-need made-up intake gave 9 different
+  summaries). Divisions now run one at a time, in the order the intake lists
+  its domains (`pf_coordinator_v1.py`). Content is unchanged; only the order
+  is now fixed. A full run takes well under a second, and Cloudflare Python
+  Workers can't start threads, so this is also the change the engine needs to
+  run there (tested on a throwaway Python worker 2026-12-16, since deleted).
+  New test `tests/test_division_order_2026_12_17.py` (3 checks, all fail on
+  the old code: "5 different summaries in 6 runs").
+- **GitHub Code Quality comments on PR #78** (18, none a real bug):
+  - 7 "missing comma" flags are deliberate multi-line sentences. All 496
+    split strings in `AGENTS/LOGIC/` were checked by script; every piece ends
+    in a space or a line break. No change.
+  - `VaBenefits_v0_1.py`: the always-true `months > 16` check is now a plain
+    `elif months is not None` (same behavior).
+  - Tests: `unittest` no longer imported two ways (4 files); unused `time`,
+    `shutil` and `atexit` imports removed.
+  - The 3 "unused `_test_receipts_isolation`" flags are wrong and those
+    imports stay: importing it sends test receipts to a temp folder, so test
+    runs never write receipts into the repo.
+- Suite: 470 tests before, 473 after.
+- Nothing is live: the worker still doesn't call the Python side.
+
 ## 2026-12-16 — Full code check fix pass (backend)
 
 From the 2026-12-16 code check. Each fix has a test that fails on the old

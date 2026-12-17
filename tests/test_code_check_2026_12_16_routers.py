@@ -152,7 +152,7 @@ class C23BusinessTryTest(unittest.TestCase):
     def test_business_routing_exception_is_contained(self):
         sys.path.insert(0, str(REPO_ROOT / "MODULES/BUSINESS_OPPORTUNITY/src"))
         import business_opportunity_router as b
-        from unittest import mock
+        import unittest.mock as mock
         with mock.patch.object(b, "route_business_opportunity", side_effect=RuntimeError("x")):
             r = b.route({"discharge": "honorable"})
         self.assertEqual(r.status, "FAILED_CLOSED")

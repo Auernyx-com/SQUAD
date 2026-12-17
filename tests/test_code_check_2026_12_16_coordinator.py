@@ -7,10 +7,9 @@ import json
 import os
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
-from unittest import mock
+import unittest.mock as mock
 
 import _test_receipts_isolation  # noqa: F401
 

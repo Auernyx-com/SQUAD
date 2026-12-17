@@ -28,7 +28,8 @@ identity, or any situational data — ever triggers fail-closed. Those route, wi
 Routing rules (Mutable — subject to registry updates):
   - Active Divisions resolved from config/divisions.json at runtime.
   - Domain-to-Division mapping resolved from config/division-registry.json.
-  - All Divisions run in parallel regardless of crisis flag.
+  - All Divisions run regardless of crisis flag, one at a time, in the order
+    the intake lists its domains (same input -> same output, every run).
 """
 from __future__ import annotations
 
@@ -40,7 +41,6 @@ import re
 import secrets
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -917,16 +917,17 @@ def run_coordinator(intake: dict[str, Any]) -> dict[str, Any]:
     # Edge case detection — affects confidence ceiling, surfaces human handoff
     edge_cases = detect_edge_cases(intake)
 
-    # All divisions run in parallel regardless of crisis flag or edge cases
-    all_results: list[dict[str, Any]] = []
-    if matched_divisions:
-        with ThreadPoolExecutor(max_workers=max(1, len(matched_divisions))) as pool:
-            futures = {
-                pool.submit(invoke_division, div, intake): div
-                for div in matched_divisions
-            }
-            for future in as_completed(futures):
-                all_results.append(future.result())
+    # All divisions run regardless of crisis flag or edge cases.
+    # 2026-12-17: one at a time, in the order the intake lists its domains.
+    # A thread pool collected results in whatever order they finished, so the
+    # same intake gave a differently ordered primary_path, next_actions and
+    # immediate_contacts from run to run (10 runs of an 8-need intake gave 9
+    # different summaries). A full run takes well under a second, so there is
+    # nothing to gain from threads, and Cloudflare Python Workers can't start
+    # threads at all.
+    all_results: list[dict[str, Any]] = [
+        invoke_division(div, intake) for div in matched_divisions
+    ]
 
     completed_count   = sum(1 for r in all_results if r["status"] == "COMPLETED")
     failed_count      = sum(1 for r in all_results if r["status"] == "FAILED")

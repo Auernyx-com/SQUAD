@@ -370,7 +370,7 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
                     "Check the date on your DD-214 and contact VA today."
                 )
                 result["key_forms"].append("VGLI Application — online at benefits.va.gov/insurance/vgli.asp")
-            elif months is not None and months > 16:
+            elif months is not None:  # more than 16 months
                 result["secondary_options"].append(
                     "VGLI window has passed (1 year and 120 days from separation). " + sdvi_note
                 )
