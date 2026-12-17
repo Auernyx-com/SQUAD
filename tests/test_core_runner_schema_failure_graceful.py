@@ -38,7 +38,6 @@ import json
 import sys
 import atexit
 import os as _os_tmp
-import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
