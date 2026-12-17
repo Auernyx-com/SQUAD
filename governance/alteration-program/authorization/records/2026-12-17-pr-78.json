@@ -1,0 +1,9 @@
+{
+  "governance_record": "2026-12-17-pr-78",
+  "authorization_logic": "Ghostwolf101 authorized via allowlist for PR #78: HELD: Code check 2026-12-16 backend fix pass (C1\u2013C42)",
+  "signature": "Ghostwolf101-2026-12-17-pr78",
+  "authorizedBy": "Ghostwolf101",
+  "authorizedAt": "2026-12-17",
+  "reason": "PR #78: HELD: Code check 2026-12-16 backend fix pass (C1\u2013C42)",
+  "pullRequest": 78
+}
