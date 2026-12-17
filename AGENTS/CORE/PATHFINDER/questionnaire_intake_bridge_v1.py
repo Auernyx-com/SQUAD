@@ -145,7 +145,7 @@ def _map_discharge(raw: Optional[str]) -> str:
 
 # Priority order: most specific / most consequential first (post-9/11 and
 # Gulf War unlock PACT Act framing elsewhere in the routing logic).
-_ERA_PRIORITY = ["post_911", "gulf_war", "vietnam", "korea", "cold_war"]
+_ERA_PRIORITY = ["post_911", "gulf_war", "vietnam", "korea", "cold_war", "wwii"]
 
 _ERA_MAP: Dict[str, str] = {
     "post_911": "post_9_11",  # fixes the underscore drift
@@ -158,7 +158,10 @@ _ERA_MAP: Dict[str, str] = {
     # "cold_war"; the VA Benefits router now accepts it too and treats it as
     # peacetime service for its own (pension) logic.
     "cold_war": "cold_war",
-    # No VALID_ERA bucket at all for WWII specifically.
+    # Fuzz test 2026-12-17, FZ8: the questionnaire offers "wwii", but it
+    # was missing here, so a WWII-only answer became "unknown". Both
+    # routers that read era (Toxic Exposure, VA Benefits) accept "wwii".
+    "wwii": "wwii",
 }
 
 

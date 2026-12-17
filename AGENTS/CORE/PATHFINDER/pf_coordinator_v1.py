@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -106,6 +107,19 @@ _UNCERTAIN_MARKERS = ("unknown", "candidate", "check_recommended", "verify", "ne
 # surface an explicit human handoff note. Never suppressed, never guessed around.
 # ---------------------------------------------------------------------------
 
+def _months(v: Any) -> float:
+    """Fuzz test 2026-12-17: homelessness_months sent as text ("six") crashed
+    the CHRONIC_HOMELESS check. A value that isn't a whole number of months
+    counts as not answered (0) here; the Housing router asks for it."""
+    if isinstance(v, bool):
+        return 0
+    if isinstance(v, (int, float)):
+        return v
+    if isinstance(v, str) and v.strip().isdigit():
+        return int(v.strip())
+    return 0
+
+
 _EDGE_CASE_PATTERNS: list[dict[str, Any]] = [
     {
         "id": "DISCHARGE_UNKNOWN",
@@ -171,7 +185,7 @@ _EDGE_CASE_PATTERNS: list[dict[str, Any]] = [
         "check": lambda i: (
             i.get("is_chronically_homeless") is True or
             (i.get("housing_status") in ("unhoused", "unstable") and
-             i.get("homelessness_months", 0) >= 6)
+             _months(i.get("homelessness_months")) >= 6)
         ),
     },
     {
@@ -585,6 +599,11 @@ def invoke_division(
         }
         if questions:
             result_dict["intake_questions"] = questions
+        if coord_status == "FAILED":
+            # Fuzz test 2026-12-17, FZ6: a division that returned its own
+            # failure status (FAILED_CLOSED etc.) left no reason in the
+            # result or receipt. The status it gave is kept for the audit.
+            result_dict["error"] = f"Division returned status {str(raw_status)[:60]}"
 
         return result_dict
 
@@ -871,6 +890,92 @@ def write_receipt(result: dict[str, Any]) -> Path:
 
 
 # ---------------------------------------------------------------------------
+# Intake shape guard -- fuzz test 2026-12-17 (FZ1, FZ2, FZ5, FZ7)
+# ---------------------------------------------------------------------------
+
+# Fields read as text. A list of text is kept (some routers take the first
+# item on purpose, C25); anything else is not text and is treated as NOT
+# ANSWERED, the same rule the bridge uses (C3/C39): never coerced, never
+# guessed.
+_TEXT_FIELDS = (
+    "discharge", "separation_type", "era", "housing_status", "service_status",
+    "state", "county", "urgency", "va_facility_issues", "va_status", "stage",
+)
+# Fields read as numbers. Infinity/NaN crashed int() in a division (FZ5);
+# lists/dicts/bools are not numbers. Text is left alone: routers already
+# turn text into a number or say it isn't one.
+_NUMBER_FIELDS = ("disability_rating", "income_monthly", "homelessness_months")
+# Fields read as lists of text. Non-text items crashed set/`in` checks.
+_TEXT_LIST_FIELDS = ("need_branches", "legal_needs")
+# Fields read as objects.
+_OBJECT_FIELDS = ("location", "constraints")
+
+
+def _is_text_value(v: Any) -> bool:
+    return isinstance(v, str) or (isinstance(v, list) and all(isinstance(x, str) for x in v))
+
+
+def _normalize_intake(intake: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Returns a shallow-copied intake where every field the coordinator or
+    a division reads has the type it expects, plus the NAMES (never the
+    values) of the fields that were set aside. A wrong-typed field is a bug
+    or a hostile caller, never the veteran's fault: it is treated as not
+    answered, so the division asks instead of erroring (FZ5), and it is
+    reported in the result instead of being dropped silently (Kintsugi)."""
+    out = dict(intake)
+    ignored: list[str] = []
+
+    for f in _TEXT_FIELDS:
+        if f in out and out[f] is not None and not _is_text_value(out[f]):
+            out.pop(f)
+            ignored.append(f)
+
+    for f in _NUMBER_FIELDS:
+        v = out.get(f)
+        if v is None or isinstance(v, str):
+            continue
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or (isinstance(v, float) and not math.isfinite(v)):
+            out.pop(f)
+            ignored.append(f)
+
+    for f in _TEXT_LIST_FIELDS:
+        if f not in out or out[f] is None:
+            continue
+        v = out[f]
+        if not isinstance(v, list):
+            out.pop(f)
+            ignored.append(f)
+        elif not all(isinstance(x, str) for x in v):
+            out[f] = [x for x in v if isinstance(x, str)]
+            ignored.append(f)
+
+    for f in _OBJECT_FIELDS:
+        if f in out and out[f] is not None and not isinstance(out[f], dict):
+            out.pop(f)
+            ignored.append(f)
+
+    # FZ1: a domain that is not text (None, a number, an object) crashed the
+    # whole run, taking the crisis resources with it. The 2026-09-07 fix
+    # covered `domains` not being a list, not bad items inside the list.
+    domains = out.get("domains", [])
+    if not isinstance(domains, list):
+        out["domains"] = []
+        ignored.append("domains")
+    elif not all(isinstance(d, str) for d in domains):
+        out["domains"] = [d for d in domains if isinstance(d, str)]
+        ignored.append("domains")
+
+    # FZ7: case_id goes into the receipt name and the result. A NaN or
+    # infinity made the result invalid JSON.
+    if not isinstance(out.get("case_id"), str) or not out.get("case_id"):
+        if "case_id" in out:
+            ignored.append("case_id")
+        out["case_id"] = "UNKNOWN_CASE"
+
+    return out, ignored
+
+
+# ---------------------------------------------------------------------------
 # Main coordinator entry
 # ---------------------------------------------------------------------------
 
@@ -909,9 +1014,37 @@ def run_coordinator(intake: dict[str, Any]) -> dict[str, Any]:
     # resolution can never again take the crisis path down with it.
     crisis_response = run_crisis_response(intake)
 
+    # Fuzz test 2026-12-17: every field gets the type the code expects
+    # (FZ1, FZ2, FZ5, FZ7). Names of set-aside fields go in the result.
+    intake, ignored_fields = _normalize_intake(intake)
+
+    try:
+        return _route(intake, registry, divisions_cfg, crisis_response, ignored_fields)
+    except Exception as exc:  # noqa: BLE001 -- reported in the result, never swallowed
+        # Last line of defense (Law 3): crisis resources were computed first
+        # and must reach the veteran even if routing breaks in a way no test
+        # has found yet. The error is kept in its own audit field, the
+        # floor contacts are still given, and the state is CONTROLLED (one of
+        # the three fail-closed triggers it is not).
+        return _finish(intake, {
+            "coordinator_status": "CONTROLLED",
+            "crisis_response":    crisis_response,
+            "edge_cases":         [],
+            "division_results":   [],
+            "synthesis":          synthesize([], [], []),
+            "gaps":               [],
+            "routing_error":      f"{type(exc).__name__}: {exc}"[:300],
+        }, ignored_fields)
+
+
+def _route(
+    intake: dict[str, Any],
+    registry: dict[str, Any],
+    divisions_cfg: dict[str, Any],
+    crisis_response: dict[str, Any],
+    ignored_fields: list[str],
+) -> dict[str, Any]:
     domains = intake.get("domains", [])
-    if not isinstance(domains, list):
-        domains = []
     matched_divisions, gaps = resolve_divisions_for_domains(domains, registry, divisions_cfg)
 
     # Edge case detection — affects confidence ceiling, surfaces human handoff
@@ -942,6 +1075,19 @@ def run_coordinator(intake: dict[str, Any]) -> dict[str, Any]:
 
     synthesis = synthesize(all_results, gaps, edge_cases)
 
+    return _finish(intake, {
+        "coordinator_status": coordinator_status,
+        "crisis_response":    crisis_response,
+        "edge_cases":         edge_cases,
+        "division_results":   all_results,
+        "synthesis":          synthesis,
+        "gaps":               gaps,
+    }, ignored_fields)
+
+
+def _finish(
+    intake: dict[str, Any], body: dict[str, Any], ignored_fields: list[str]
+) -> dict[str, Any]:
     result: dict[str, Any] = {
         "schema":             _RESULT_SCHEMA,
         # Independent-audit finding (2026-09-07, round 5, high): a missing
@@ -949,18 +1095,17 @@ def run_coordinator(intake: dict[str, Any]) -> dict[str, Any]:
         # contract (build_coordinator_intake's own docstring says it "does
         # not generate or validate one"), not veteran data -- but crashing
         # on it is still a raw traceback instead of a routed, honest
-        # response, so it defaults rather than raises.
-        "case_id":            intake.get("case_id") or "UNKNOWN_CASE",
+        # response, so it defaults rather than raises. _normalize_intake
+        # has already made it a non-empty string.
+        "case_id":            intake["case_id"],
         "timestamp":          datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "founding_law_sha256": _FOUNDING_LAW_SHA256,
-        "coordinator_status": coordinator_status,
-        "crisis_response":    crisis_response,
-        "edge_cases":         edge_cases,
-        "division_results":   all_results,
-        "synthesis":          synthesis,
-        "gaps":               gaps,
+        **body,
         "receipt_ref":        "",
     }
+    if ignored_fields:
+        # Names only, never the values (fuzz test 2026-12-17).
+        result["intake_fields_ignored"] = ignored_fields
 
     receipt_path = write_receipt(result)
     # receipt_path is normally under REPO_ROOT, but write_receipt() now

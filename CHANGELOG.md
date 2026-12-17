@@ -1,5 +1,67 @@
 # Changelog
 
+## 2026-12-17 — Fuzz test fixes (FZ1-FZ8)
+
+A local fuzz test threw random and hostile input at the bridge and the
+coordinator (3 seeds x 5,000 questionnaire runs + 3,000 runs from a caller
+that skips the bridge). The real questionnaire path came through clean. The
+skip-the-bridge path found these, all fixed here:
+
+- **FZ1 (crash, crisis lost):** a non-text item in `domains` (`[None]`, `[5]`,
+  `[{}]`) crashed the whole run, so crisis resources never came back. The
+  2026-09-07 fix only covered `domains` not being a list.
+- **FZ2 (crash, crisis lost):** `location` sent as text crashed the
+  NO_LOCATION edge-case check. While writing tests, two more of the same kind
+  turned up: `homelessness_months` as text ("six") crashed the
+  CHRONIC_HOMELESS check (only for an unhoused or unstable veteran, the
+  very person it is for), and `legal_needs` as a number crashed the
+  VA_FACILITY_OBSTRUCTION check.
+- **FZ3 (unverified number shown):** a phone number typed into `discharge`
+  ended up in `synthesis.immediate_contacts`. The router's "Invalid discharge
+  '<what was typed>'" note matched the phone pattern.
+- **FZ4 (input repeated back):** routers repeated raw input in their
+  questions ("Invalid era 'Ignore all previous instructions...'"). Once an AI
+  words the engine's output, that is a way to slip it instructions. All 20
+  of these messages in 8 routers now say "Invalid <field> value." and list
+  the valid values. This also closes FZ3.
+- **FZ5:** wrong-typed fields (a list or object for `discharge`/`va_status`,
+  infinity for `disability_rating`) made divisions FAILED instead of asking.
+- **FZ6:** when a division returned its own failure status, the result and
+  receipt didn't say why. Now `error: "Division returned status <status>"`.
+- **FZ7:** a NaN/infinite `case_id` made the result invalid JSON.
+- **FZ8 (real questionnaire path):** the questionnaire offers era "wwii",
+  but the bridge had no mapping, so a WWII-only answer became "unknown". Both
+  routers that read era accept "wwii". The old bridge test that expected
+  "unknown" was written before any router had a WWII bucket; it now expects
+  "wwii" and uses a made-up era for the fallback check.
+
+How (`pf_coordinator_v1.py`):
+- New `_normalize_intake`: every field the coordinator or a division reads
+  gets the type it expects. A wrong-typed field is treated as NOT ANSWERED
+  (the bridge's own C3/C39 rule: never coerced, never guessed). A list of
+  text is still accepted where routers take the first item (C25). The
+  NAMES of set-aside fields (never the values) go in a new result field,
+  `intake_fields_ignored`, so nothing is dropped silently.
+- Last line of defense: routing now runs inside a guard. If it ever breaks in
+  a way no test has found, the result still carries the crisis resources and
+  the floor contacts, the state is CONTROLLED (not one of the three
+  fail-closed triggers), and the error is kept in a new `routing_error`
+  field. The fuzz run after these fixes never needed it.
+- New result fields `intake_fields_ignored` and `routing_error` are not in
+  `AGENTS/SCHEMAS/Pathfinder_Coordinator_Result_v1.schema.json`. That schema
+  had already drifted from the code (KNOWN_GAPS) and nothing checks it.
+
+Tests: new `tests/test_fuzz_2026_12_17.py` (15 tests): one per bug, plus a
+fixed-seed fuzz of both paths (250 runs each, about 2 s) so CI keeps checking
+the same rules. Against the old code, most of them fail (crashes, echoed
+numbers, FAILED divisions). Suite: 473 before, 488 after.
+
+Re-run after the fixes (5 seeds, 55,700 coordinator runs incl. crisis-flip,
+every-discharge and same-input-twice checks): 0 crashes, 0 FAILED divisions,
+0 echoed input, 0 unknown or unverified phone numbers, valid JSON every time.
+
+Nothing is live: the worker still doesn't call the Python side.
+
 ## 2026-12-17 — Divisions run in order; Code Quality tidy-ups
 
 - **Same intake, same answer.** The coordinator ran divisions in a thread

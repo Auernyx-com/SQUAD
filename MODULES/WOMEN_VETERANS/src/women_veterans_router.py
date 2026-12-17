@@ -124,21 +124,21 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
     else:
         for n in (needs or []):
             if n not in VALID_NEEDS:
-                errors.append(f"Invalid need '{n}'. Valid: {sorted(VALID_NEEDS)}")
+                errors.append(f"Invalid need value. Valid: {sorted(VALID_NEEDS)}")
 
     discharge_raw = payload.get("discharge", "")
     discharge = (discharge_raw[0] if discharge_raw else "") if isinstance(discharge_raw, list) else discharge_raw  # C25: [] crashed
     if discharge and discharge not in VALID_DISCHARGE:
-        errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
+        errors.append(f"Invalid discharge value. Valid: {sorted(VALID_DISCHARGE)}")
 
     if "housing_status" in payload:
         housing = payload.get("housing_status") or ""
         if housing and housing not in VALID_HOUSING_STATUS:
-            errors.append(f"Invalid housing_status '{housing}'. Valid: {sorted(VALID_HOUSING_STATUS)}")
+            errors.append(f"Invalid housing_status value. Valid: {sorted(VALID_HOUSING_STATUS)}")
     elif "housing_situation" in payload:
         housing = payload.get("housing_situation") or ""
         if housing and housing not in VALID_HOUSING_SITUATION_NATIVE:
-            errors.append(f"Invalid housing_situation '{housing}'. Valid: {sorted(VALID_HOUSING_SITUATION_NATIVE)}")
+            errors.append(f"Invalid housing_situation value. Valid: {sorted(VALID_HOUSING_SITUATION_NATIVE)}")
 
     rating = payload.get("disability_rating")
     if rating is not None:

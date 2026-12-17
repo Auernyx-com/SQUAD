@@ -58,12 +58,12 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
 
     hs = payload.get("housing_status", "")
     if hs and hs not in VALID_HOUSING_STATUS:
-        errors.append(f"Invalid housing_status '{hs}'. Valid: {sorted(VALID_HOUSING_STATUS)}")
+        errors.append(f"Invalid housing_status value. Valid: {sorted(VALID_HOUSING_STATUS)}")
 
     discharge_raw = payload.get("discharge", "")
     discharge = (discharge_raw[0] if discharge_raw else "") if isinstance(discharge_raw, list) else discharge_raw  # C25: [] crashed
     if discharge and discharge not in VALID_DISCHARGE:
-        errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
+        errors.append(f"Invalid discharge value. Valid: {sorted(VALID_DISCHARGE)}")
 
     months = payload.get("homelessness_months")
     if months is not None:

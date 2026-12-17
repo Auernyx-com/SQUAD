@@ -81,18 +81,18 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
         else:
             for v in (vals or []):
                 if v not in valid_set:
-                    errors.append(f"Invalid {field_name} value '{v}'. Valid: {sorted(valid_set)}")
+                    errors.append(f"Invalid {field_name} value. Valid: {sorted(valid_set)}")
 
     # era and discharge may arrive as lists (multi-select intake) — normalize to first value
     era_raw = payload.get("era", "")
     era = (era_raw[0] if era_raw else "") if isinstance(era_raw, list) else era_raw  # C25
     if era and era not in VALID_ERA:
-        errors.append(f"Invalid era '{era}'. Valid: {sorted(VALID_ERA)}")
+        errors.append(f"Invalid era value. Valid: {sorted(VALID_ERA)}")
 
     discharge_raw = payload.get("discharge", "")
     discharge = (discharge_raw[0] if discharge_raw else "") if isinstance(discharge_raw, list) else discharge_raw  # C25: [] crashed
     if discharge and discharge not in VALID_DISCHARGE:
-        errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
+        errors.append(f"Invalid discharge value. Valid: {sorted(VALID_DISCHARGE)}")
 
     return errors
 

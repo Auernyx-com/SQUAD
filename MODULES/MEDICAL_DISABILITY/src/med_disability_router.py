@@ -64,11 +64,11 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
 
     va_status = payload.get("va_status", "")
     if va_status and va_status not in VALID_VA_STATUS:
-        errors.append(f"Invalid va_status '{va_status}'. Valid: {sorted(VALID_VA_STATUS)}")
+        errors.append(f"Invalid va_status value. Valid: {sorted(VALID_VA_STATUS)}")
 
     discharge = payload.get("discharge", "")
     if discharge and discharge not in VALID_DISCHARGE:
-        errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
+        errors.append(f"Invalid discharge value. Valid: {sorted(VALID_DISCHARGE)}")
 
     rating = payload.get("disability_rating")
     if rating is not None:

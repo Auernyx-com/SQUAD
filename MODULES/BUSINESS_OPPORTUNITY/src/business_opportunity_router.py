@@ -64,10 +64,10 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
         errors.append('Missing required field: discharge')
     discharge = payload.get('discharge', '')
     if discharge and discharge not in VALID_DISCHARGE:
-        errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
+        errors.append(f"Invalid discharge value. Valid: {sorted(VALID_DISCHARGE)}")
     stage = payload.get('business_stage', '')
     if stage and stage not in VALID_STAGE:
-        errors.append(f"Invalid business_stage '{stage}'. Valid: {sorted(VALID_STAGE)}")
+        errors.append(f"Invalid business_stage value. Valid: {sorted(VALID_STAGE)}")
     return errors
 
 
