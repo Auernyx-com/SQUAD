@@ -1,0 +1,9 @@
+{
+  "governance_record": "2026-12-17-pr-80",
+  "authorization_logic": "Ghostwolf101 authorized via allowlist for PR #80: Fuzz test fixes FZ1-FZ8 + fixed-seed fuzz test",
+  "signature": "Ghostwolf101-2026-12-17-pr80",
+  "authorizedBy": "Ghostwolf101",
+  "authorizedAt": "2026-12-17",
+  "reason": "PR #80: Fuzz test fixes FZ1-FZ8 + fixed-seed fuzz test",
+  "pullRequest": 80
+}

@@ -64,7 +64,11 @@ class EraMappingTest(unittest.TestCase):
         self.assertEqual(bridge._map_era(["vietnam", "post_911"]), "post_9_11")
 
     def test_unmappable_era_falls_back_to_unknown_not_a_guess(self):
-        self.assertEqual(bridge._map_era(["wwii"]), "unknown")
+        # "wwii" used to be the example here, from before any router had a
+        # WWII bucket. Both era-reading routers accept it since C18, and the
+        # fuzz test 2026-12-17 (FZ8) mapped it, so it is no longer unmappable.
+        self.assertEqual(bridge._map_era(["wwii"]), "wwii")
+        self.assertEqual(bridge._map_era(["made_up_era"]), "unknown")
         self.assertEqual(bridge._map_era([]), "unknown")
         self.assertEqual(bridge._map_era(None), "unknown")
 

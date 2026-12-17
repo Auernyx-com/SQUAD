@@ -48,7 +48,7 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
     else:
         for n in (needs or []):
             if n not in VALID_TRANSPORT_NEEDS:
-                errors.append(f"Invalid transport_need '{n}'. Valid: {sorted(VALID_TRANSPORT_NEEDS)}")
+                errors.append(f"Invalid transport_need value. Valid: {sorted(VALID_TRANSPORT_NEEDS)}")
 
     rating = payload.get("disability_rating")
     if rating is not None:

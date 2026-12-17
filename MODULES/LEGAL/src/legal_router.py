@@ -61,20 +61,20 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
     else:
         for n in (needs or []):
             if n not in VALID_LEGAL_NEEDS:
-                errors.append(f"Invalid legal_need '{n}'. Valid: {sorted(VALID_LEGAL_NEEDS)}")
+                errors.append(f"Invalid legal_need value. Valid: {sorted(VALID_LEGAL_NEEDS)}")
 
     discharge_raw = payload.get("discharge", "")
     discharge = (discharge_raw[0] if discharge_raw else "") if isinstance(discharge_raw, list) else discharge_raw  # C25: [] crashed
     if discharge and discharge not in VALID_DISCHARGE:
-        errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
+        errors.append(f"Invalid discharge value. Valid: {sorted(VALID_DISCHARGE)}")
 
     lane = payload.get("appeals_lane", "")
     if lane and lane not in VALID_APPEALS_LANE:
-        errors.append(f"Invalid appeals_lane '{lane}'. Valid: {sorted(VALID_APPEALS_LANE)}")
+        errors.append(f"Invalid appeals_lane value. Valid: {sorted(VALID_APPEALS_LANE)}")
 
     issue = payload.get("civilian_issue", "")
     if issue and issue not in VALID_CIVILIAN_ISSUE:
-        errors.append(f"Invalid civilian_issue '{issue}'. Valid: {sorted(VALID_CIVILIAN_ISSUE)}")
+        errors.append(f"Invalid civilian_issue value. Valid: {sorted(VALID_CIVILIAN_ISSUE)}")
 
     years = payload.get("years_since_discharge")
     if years is not None:
