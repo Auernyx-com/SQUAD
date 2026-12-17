@@ -59,7 +59,14 @@ jobs:
         run: python3 tools/qa/verify_squad_repo.py
 
       - name: Check Obsidian Judgment provenance
-        run: python3 tools/qa/check_obsidian_judgment.py
+        # Code check 2026-12-16, C38: --require-genesis -- genesis is tracked
+        # in git, so a missing one in CI is a failure, not "not initialized".
+        run: python3 tools/qa/check_obsidian_judgment.py --require-genesis
+
+      # Code check 2026-12-16, C38: the module's own shard validator was
+      # README-only; it passes today (56 shard files) and now runs in CI.
+      - name: Validate nonprofit module shards
+        run: python3 MODULES/RESOURCES_NONPROFITS/VALIDATION/validate_registry.py
 
       # NOT required/blocking, deliberately: as of this workflow's creation,
       # 189 of 266 real nonprofit-registry provider records are pending

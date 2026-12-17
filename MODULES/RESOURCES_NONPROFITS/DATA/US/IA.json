@@ -3,7 +3,7 @@
   "country": "US",
   "state": "IA",
   "region_label": "Iowa \u2014 Statewide",
-  "notes": "Statewide Iowa shard. Regional shards take precedence for local queries \u2014 this file is the fallback when no regional shard exists for a county. Primary VA facility/facilities: Iowa City VA Health Care System, VA Central Iowa (Iowa City, Des Moines). State VSO: Iowa Department of Veterans Affairs. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/IA/<region>.json as local data is confirmed.",
+  "notes": "Statewide Iowa shard. Regional shards take precedence for local queries \u2014 its statewide records are included for every county in the state, alongside any regional shard for that county. Primary VA facility/facilities: Iowa City VA Health Care System, VA Central Iowa (Iowa City, Des Moines). State VSO: Iowa Department of Veterans Affairs. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/IA/<region>.json as local data is confirmed.",
   "providers": [
     {
       "provider_id": "US/IA/ia-state-vso",
@@ -98,7 +98,7 @@
         "family_support"
       ],
       "va_visibility": "high",
-      "notes": "VA-affiliated Vet Centers. No VA enrollment required \u2014 walk-in eligible. Find all locations at va.gov/find-locations (filter: Vet Center).",
+      "notes": "VA-affiliated Vet Centers. Vet Centers serve many veterans and service members, but not everyone \u2014 call to ask whether you can be seen. VA health care enrollment is not required. Find all locations at va.gov/find-locations (filter: Vet Center).",
       "phones": [],
       "urls": [
         "https://www.va.gov/find-locations"

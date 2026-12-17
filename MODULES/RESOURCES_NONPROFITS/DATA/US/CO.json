@@ -33,7 +33,7 @@
         "resource_referral", "family_support", "caregiver_support"
       ],
       "va_visibility": "high",
-      "notes": "VA-affiliated Vet Centers across Colorado. No VA enrollment required. Walk-in eligible. Find all locations at va.gov/find-locations (select Vet Center).",
+      "notes": "VA-affiliated Vet Centers across Colorado. VA health care enrollment is not required. Vet Centers serve many veterans and service members, but not everyone — call to ask whether you can be seen. Find all locations at va.gov/find-locations (select Vet Center).",
       "urls": ["https://www.va.gov/find-locations"],
       "phones": [],
       "source_hints": ["va.gov vet center locator"]

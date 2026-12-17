@@ -338,14 +338,26 @@ def append_audit(repo_root: Path, event: Dict[str, Any]) -> None:
 
 
 def read_judgment(repo_root: Path) -> Optional[Dict[str, Any]]:
+    """Code check 2026-12-16, C15 (fail-closed): an unreadable judgment file
+    used to read as None = "no judgment", so is_judgment_active() said
+    False, clear_judgment() skipped the proof and rotate proceeded. A
+    judgment file that EXISTS but can't be read is now treated as an
+    active, restoration-required judgment."""
     p = judgment_path(repo_root)
     try:
         if not p.is_file():
             return None
-        return json.loads(p.read_text(encoding="utf-8-sig"))
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            raise ValueError("judgment record is not a JSON object")
+        return data
     except Exception as e:
         _log_exception(f"read_judgment failed (path={p})", e, include_traceback=_PROVENANCE_DEBUG)
-        return None
+        return {
+            "active": True,
+            "unreadable": True,
+            "failure": {"code": "judgment_unreadable", "reason": f"{type(e).__name__}", "details": {}},
+        }
 
 
 def is_judgment_active(repo_root: Path) -> bool:
@@ -454,8 +466,13 @@ def clear_judgment(repo_root: Path) -> bool:
                 )
                 raise RuntimeError("governance_still_mismatched")
 
-        p.unlink()
-        append_audit(repo_root, {"kind": "judgment.cleared"})
+        # Code check 2026-12-16, C15: the judgment file used to be DELETED
+        # here. A FAILED_CLOSED record is sealed and recoverable, never
+        # deleted: it is moved aside with a timestamp, and the audit entry
+        # names where it went.
+        archived = p.with_name(f"judgment.v1.cleared-{_now_iso().replace(':', '-')}.json")
+        p.replace(archived)
+        append_audit(repo_root, {"kind": "judgment.cleared", "data": {"archived_as": archived.name}})
         return True
     except Exception as e:
         if _PROVENANCE_DEBUG:
@@ -492,6 +509,8 @@ def _restoration_required(judgment: Dict[str, Any]) -> bool:
 
     try:
         failure = judgment.get("failure") or {}
+        if not isinstance(failure, dict):
+            return True  # C38: unknown shape = proof required
         code = str(failure.get("code") or "")
         if code and code != "genesis_missing":
             return True
@@ -502,7 +521,10 @@ def _restoration_required(judgment: Dict[str, Any]) -> bool:
 
         return False
     except Exception:
-        return False
+        # Code check 2026-12-16, C38 (fail-open fixed): a malformed judgment
+        # (e.g. failure stored as a plain string) raised here and returned
+        # False, so it cleared with NO proof. Unknown shape = proof required.
+        return True
 
 
 def _restoration_proof(judgment: Dict[str, Any]) -> Optional[Dict[str, Any]]:

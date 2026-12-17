@@ -3,7 +3,7 @@
   "country": "US",
   "state": "VA",
   "region_label": "Virginia \u2014 Statewide",
-  "notes": "Statewide Virginia shard. Regional shards take precedence for local queries \u2014 this file is the fallback when no regional shard exists for a county. Primary VA facility/facilities: Hunter Holmes McGuire VA \u2014 Richmond, Hampton VA Medical Center, Salem VA Medical Center (Hampton, Salem, Richmond). State VSO: Virginia Department of Veterans Services. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/VA/<region>.json as local data is confirmed.",
+  "notes": "Statewide Virginia shard. Regional shards take precedence for local queries \u2014 its statewide records are included for every county in the state, alongside any regional shard for that county. Primary VA facility/facilities: Hunter Holmes McGuire VA \u2014 Richmond, Hampton VA Medical Center, Salem VA Medical Center (Hampton, Salem, Richmond). State VSO: Virginia Department of Veterans Services. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/VA/<region>.json as local data is confirmed.",
   "providers": [
     {
       "provider_id": "US/VA/va-state-vso",
@@ -125,7 +125,7 @@
         "family_support"
       ],
       "va_visibility": "high",
-      "notes": "VA-affiliated Vet Centers. No VA enrollment required \u2014 walk-in eligible. Find all locations at va.gov/find-locations (filter: Vet Center).",
+      "notes": "VA-affiliated Vet Centers. Vet Centers serve many veterans and service members, but not everyone \u2014 call to ask whether you can be seen. VA health care enrollment is not required. Find all locations at va.gov/find-locations (filter: Vet Center).",
       "phones": [],
       "urls": [
         "https://www.va.gov/find-locations"

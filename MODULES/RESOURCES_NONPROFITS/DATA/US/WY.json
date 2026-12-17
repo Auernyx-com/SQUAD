@@ -3,7 +3,7 @@
   "country": "US",
   "state": "WY",
   "region_label": "Wyoming \u2014 Statewide",
-  "notes": "Statewide Wyoming shard. Regional shards take precedence for local queries \u2014 this file is the fallback when no regional shard exists for a county. Primary VA facility/facilities: Cheyenne VA Medical Center (Cheyenne). State VSO: Wyoming Veterans Commission. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/WY/<region>.json as local data is confirmed.",
+  "notes": "Statewide Wyoming shard. Regional shards take precedence for local queries \u2014 its statewide records are included for every county in the state, alongside any regional shard for that county. Primary VA facility/facilities: Cheyenne VA Medical Center (Cheyenne). State VSO: Wyoming Veterans Commission. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/WY/<region>.json as local data is confirmed.",
   "providers": [
     {
       "provider_id": "US/WY/wy-state-vso",
@@ -71,7 +71,7 @@
         "family_support"
       ],
       "va_visibility": "high",
-      "notes": "VA-affiliated Vet Centers. No VA enrollment required \u2014 walk-in eligible. Find all locations at va.gov/find-locations (filter: Vet Center).",
+      "notes": "VA-affiliated Vet Centers. Vet Centers serve many veterans and service members, but not everyone \u2014 call to ask whether you can be seen. VA health care enrollment is not required. Find all locations at va.gov/find-locations (filter: Vet Center).",
       "phones": [],
       "urls": [
         "https://www.va.gov/find-locations"

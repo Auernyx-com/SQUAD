@@ -3,7 +3,7 @@
   "country": "US",
   "state": "FL",
   "region_label": "Florida \u2014 Statewide",
-  "notes": "Statewide Florida shard. Regional shards take precedence for local queries \u2014 this file is the fallback when no regional shard exists for a county. Primary VA facility/facilities: Bay Pines VA Healthcare System, James A. Haley VA \u2014 Tampa, West Palm Beach VA, Miami VA Healthcare System, Malcom Randall VA \u2014 Gainesville, Orlando VA Health Care System (West Palm Beach, Gainesville, Bay Pines, Miami, Tampa, Orlando). State VSO: Florida Department of Veterans Affairs. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/FL/<region>.json as local data is confirmed.",
+  "notes": "Statewide Florida shard. Regional shards take precedence for local queries \u2014 its statewide records are included for every county in the state, alongside any regional shard for that county. Primary VA facility/facilities: Bay Pines VA Healthcare System, James A. Haley VA \u2014 Tampa, West Palm Beach VA, Miami VA Healthcare System, Malcom Randall VA \u2014 Gainesville, Orlando VA Health Care System (West Palm Beach, Gainesville, Bay Pines, Miami, Tampa, Orlando). State VSO: Florida Department of Veterans Affairs. All phone numbers marked VERIFY_BEFORE_PRODUCTION \u2014 national VA lines are always valid. Add regional shards under DATA/US/FL/<region>.json as local data is confirmed.",
   "providers": [
     {
       "provider_id": "US/FL/fl-state-vso",
@@ -206,7 +206,7 @@
         "family_support"
       ],
       "va_visibility": "high",
-      "notes": "VA-affiliated Vet Centers. No VA enrollment required \u2014 walk-in eligible. Find all locations at va.gov/find-locations (filter: Vet Center).",
+      "notes": "VA-affiliated Vet Centers. Vet Centers serve many veterans and service members, but not everyone \u2014 call to ask whether you can be seen. VA health care enrollment is not required. Find all locations at va.gov/find-locations (filter: Vet Center).",
       "phones": [],
       "urls": [
         "https://www.va.gov/find-locations"
