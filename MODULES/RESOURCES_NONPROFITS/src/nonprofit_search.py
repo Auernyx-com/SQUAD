@@ -289,7 +289,12 @@ def search(
         if not isinstance(rec, dict):
             continue
 
-        if county and not _list_ci_contains(rec.get("coverage_counties"), county):
+        # Code check 2026-12-16, C21 (Justin's ruling): a record with no
+        # coverage_counties covers the WHOLE state (or nation), so it is
+        # included for any county -- including it is not a guess. Before,
+        # giving a county dropped every statewide record (TX/Travis 0 results,
+        # WA/King lost WDVA).
+        if county and rec.get("coverage_counties") and not _list_ci_contains(rec.get("coverage_counties"), county):
             continue
         if city and not _list_ci_contains(rec.get("cities"), city):
             continue

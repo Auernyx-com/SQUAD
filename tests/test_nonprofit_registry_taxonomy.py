@@ -44,7 +44,6 @@ MODULE_ROOT = REPO_ROOT / "MODULES" / "RESOURCES_NONPROFITS"
 sys.path.insert(0, str(MODULE_ROOT / "src"))
 
 import nonprofit_search as ns  # noqa: E402
-import location_resolver as lr  # noqa: E402
 
 
 def _write_temp_shard(providers) -> str:
@@ -84,7 +83,7 @@ class RealDataLoadsCleanlyTest(unittest.TestCase):
 
 class CrisisWideningTest(unittest.TestCase):
     def setUp(self):
-        paths = lr.resolve_shards(state="AK")
+        paths = [str(MODULE_ROOT / "DATA" / "US" / "AK.json"), str(MODULE_ROOT / "DATA" / "US.json")]  # C28: location_resolver deleted (same files it returned)
         self.records = ns.load_registry(paths)
 
     def test_routine_search_for_a_specific_subtype_matches_only_that_subtype(self):

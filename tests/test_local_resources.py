@@ -255,9 +255,13 @@ class FindLocalResourcesFailsSafeTest(unittest.TestCase):
         # unpopulated.
         self.assertEqual(find_local_resources(state="XX", county="Anywhere", service_tags=["claims_assistance"]), [])
 
-    def test_state_with_data_but_no_matching_county_returns_empty_gracefully(self):
+    def test_state_with_data_but_no_matching_county_returns_only_statewide_and_national(self):
+        # Code check 2026-12-16, C21 (Justin's ruling): statewide records
+        # cover every county, so they are included -- but nothing
+        # county-scoped from a different county is.
         results = find_local_resources(state="CO", county="Nonexistent County Name", service_tags=["claims_assistance"])
-        self.assertEqual(results, [])
+        self.assertTrue(results)
+        self.assertEqual({r["scope"] for r in results} - {"statewide", "national"}, set())
 
     def test_county_omitted_still_returns_state_level_results(self):
         # Statewide entries (e.g. the state VSO agency) have no county

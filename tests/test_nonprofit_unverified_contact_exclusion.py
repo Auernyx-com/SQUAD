@@ -45,7 +45,6 @@ MODULE_ROOT = REPO_ROOT / "MODULES" / "RESOURCES_NONPROFITS"
 sys.path.insert(0, str(MODULE_ROOT / "src"))
 
 import nonprofit_search as ns  # noqa: E402
-import location_resolver as lr  # noqa: E402
 
 
 def _write_temp_shard(providers) -> str:
@@ -105,7 +104,7 @@ class UnverifiedContactExclusionTest(unittest.TestCase):
         # line") alongside an unresolved verify_before_production entry for
         # that exact number. Confirmed present in real DATA/US/CO/
         # front_range.json as of 2026-09-05.
-        paths = lr.resolve_shards(state="CO", region="front_range")
+        paths = [str(MODULE_ROOT / "DATA" / "US" / p) for p in ("CO/front_range.json", "CO.json")] + [str(MODULE_ROOT / "DATA" / "US.json")]  # C28: location_resolver deleted (same files it returned)
         records = ns.load_registry(paths)
         names = {r["name"] for r in records}
         self.assertNotIn("TESSA — Colorado Springs", names)

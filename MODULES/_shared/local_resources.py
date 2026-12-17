@@ -69,6 +69,18 @@ _DATA_ROOT = os.path.normpath(
     os.path.join(os.path.dirname(__file__), "..", "RESOURCES_NONPROFITS", "DATA", "US")
 )
 
+# Code check 2026-12-16, C22 + C28 (Justin's ruling): the national shard
+# (DATA/US.json -- NVLSP, DAV, VFW, Legion, NCHV, SWAN, pet foster care...)
+# was never loaded; only location_resolver.py knew about it, and production
+# never called that. Loaded here now; location_resolver.py is deleted so
+# there is one lookup, not two.
+_NATIONAL_SHARD = os.path.normpath(
+    os.path.join(os.path.dirname(__file__), "..", "RESOURCES_NONPROFITS", "DATA", "US.json")
+)
+# National records come AFTER the state's own (search() sorts by name only,
+# so a shared limit would let "American Legion" crowd out the county VSO).
+_NATIONAL_LIMIT_PER_TAG = 3
+
 
 def _normalize_state(state: Optional[str]) -> str:
     return (state or "").strip().upper()
@@ -178,10 +190,15 @@ def find_local_resources(
     Look up verified local resources for a veteran's state/county, scoped
     to one or more controlled-vocabulary service tags.
 
-    Never raises. Returns [] on any failure, missing data, or no match --
-    callers should treat that exactly like "no local data available yet"
-    and fall back to whatever national-line guidance they already have.
-    This function only ever adds to that, never replaces or blocks it.
+    Never raises. Returns [] on missing data or no match. Code check
+    2026-12-16, C14 (Kintsugi): a FAILURE (bad shard file, code error) used
+    to return [] too, so a broken shard looked exactly like "no local data".
+    It now returns one record with source "local_lookup_error", which
+    format_local_resource_line shows as a visible lookup failure.
+
+    Each returned record also carries "scope": "local" (county-scoped),
+    "statewide" (no coverage_counties in a state file) or "national"
+    (DATA/US.json) -- C21/C22.
 
     Each returned dict is a sanitized provider record (see
     nonprofit_search.load_registry) with an added "source":
@@ -199,12 +216,16 @@ def find_local_resources(
 
         paths = _shard_paths_for_state(state_code)
         if not paths:
+            # Not a state we have any file for (e.g. a made-up code): no
+            # results at all, national included -- it is not a known US
+            # location.
             return []
 
         from nonprofit_search import load_registry, search  # type: ignore
 
         records = load_registry(paths)
-        if not records:
+        national = load_registry([_NATIONAL_SHARD]) if os.path.isfile(_NATIONAL_SHARD) else []
+        if not records and not national:
             return []
 
         # Found directly by this module's own test suite: when a county was
@@ -255,14 +276,33 @@ def find_local_resources(
                 seen_ids.add(pid)
                 tagged = dict(m)
                 tagged["source"] = "local_verified"
+                tagged["scope"] = "local" if m.get("coverage_counties") else "statewide"
+                out.append(tagged)
+
+        for tag in tags:
+            for m in search(national, service=tag, crisis_or_self_harm=crisis_or_self_harm,
+                            limit=_NATIONAL_LIMIT_PER_TAG):
+                pid = m.get("provider_id")
+                if pid in seen_ids:
+                    continue
+                seen_ids.add(pid)
+                tagged = dict(m)
+                tagged["source"] = "local_verified"
+                tagged["scope"] = "national"
                 out.append(tagged)
 
         return out
 
-    except Exception:
-        # Fail safe, always -- a bad shard file or unexpected input must
-        # never break a Division's own routing for the rest of its guidance.
-        return []
+    except Exception as exc:  # noqa: BLE001 -- reported below, never hidden (C14)
+        # Never breaks a Division's own routing -- but never looks like
+        # "no local data" either.
+        print(f"[local_resources] lookup failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return [{
+            "provider_id": "local_lookup_error",
+            "name": "Local resource lookup",
+            "source": "local_lookup_error",
+            "error": f"{type(exc).__name__}"[:80],
+        }]
 
 
 def _normalize_phone_for_downstream_matching(raw: str) -> str:
@@ -312,7 +352,14 @@ def format_local_resource_line(resource: Dict[str, Any]) -> str:
     rather than breaking the caller's whole result.
     """
     try:
+        if resource.get("source") == "local_lookup_error":
+            # C14: shown, not hidden -- this is a Pathfinder data problem,
+            # not "no help near you".
+            return ("Local resources: Pathfinder's local lookup failed (a data problem on our side, "
+                    "not a sign there is no help near you). Ask a VSO for local contacts.")
         name = str(resource.get("name") or "Local organization").strip()
+        # C21/C22: say how wide the record reaches.
+        label = {"statewide": "Statewide", "national": "National"}.get(resource.get("scope"), "Local")
         phones = resource.get("phones") or []
         urls = resource.get("urls") or []
 
@@ -321,8 +368,8 @@ def format_local_resource_line(resource: Dict[str, Any]) -> str:
         elif urls and isinstance(urls, list):
             contact = str(urls[0])
         else:
-            return f"Local (contact unverified): {name} — see notes before use in production"
+            return f"{label} (contact unverified): {name} — see notes before use in production"
 
-        return f"Local (verified): {name} — {contact}"
+        return f"{label} (verified): {name} — {contact}"
     except Exception:
         return "Local (unverified): a local resource was found but could not be formatted."

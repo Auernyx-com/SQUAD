@@ -4,7 +4,7 @@
   "state": "CO",
   "region_label": "Colorado — Statewide",
   "notes": "Statewide Colorado shard. Providers here are available state-wide or serve multiple regions. Regional shards (western_slope, front_range, etc.) take precedence for local queries — this shard is loaded as fallback when no regional shard exists for a county.",
-  "expansion_note": "Add region shards under DATA/US/CO/{region_slug}.json. Update county_to_region map in location_resolver.py. This file stays lean — only truly statewide providers belong here.",
+  "expansion_note": "Add region shards under DATA/US/CO/{region_slug}.json. List its counties in the shard's counties_covered; MODULES/_shared/local_resources.py finds region files automatically (location_resolver.py was removed 2026-12-16). This file stays lean — only truly statewide providers belong here.",
   "providers": [
     {
       "provider_id": "US/CO/cdva-statewide",
