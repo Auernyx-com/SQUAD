@@ -141,7 +141,16 @@ pathfinder-worker: `parseAccessJWT` no longer exists in either codebase.
 Left here, corrected, rather than deleted outright, so anyone who searched
 for this specific gap by name still finds it and its resolution.
 
-**`MODULES/INTAKE_DO_NOT_GUESS` is built and tested but not wired into the
+**RESOLVED 2026-12-16 (code check C39, Justin's ruling): `MODULES/INTAKE_DO_NOT_GUESS`
+retired.** It had no callers, its vocabulary did not match the questionnaire,
+it defaulted missing urgency to "low", dropped needs past 2, and had no
+crisis passthrough. Its do-not-guess rules now live in
+`questionnaire_intake_bridge_v1.py` (blank/unknown answers are left out, not
+guessed; unmapped needs are reported in `bridge_unmapped_needs`; urgency
+"tonight" adds crisis). The module and `tests/test_intake_gate.py` were
+removed in that PR; they remain in git history. Original entry below.
+
+**(Original) `MODULES/INTAKE_DO_NOT_GUESS` is built and tested but not wired into the
 live coordinator path.**
 Found via independent audit (2026-09-07): the module (a gate meant to
 "force missing basics" before routing proceeds) has its own working

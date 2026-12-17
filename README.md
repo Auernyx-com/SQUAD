@@ -38,7 +38,6 @@ SQUAD/
 │   ├── WOMEN_VETERANS/         ← Women-specific care tracks
 │   ├── TOXIC_EXPOSURE/         ← Agent Orange, PFAS, Camp Lejeune, Gulf War
 │   ├── CRISIS_REDIRECT/        ← Crisis Line routing (always additive)
-│   ├── INTAKE_DO_NOT_GUESS/    ← Guardrail: intake boundaries
 │   ├── OBSIDIAN_JUDGMENT/      ← Provenance + governance-hash tamper detection
 │   └── RESOURCES_NONPROFITS/   ← Resource database (see below)
 │
