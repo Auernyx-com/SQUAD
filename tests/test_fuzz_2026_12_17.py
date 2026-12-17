@@ -28,7 +28,7 @@ import random
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
+import unittest.mock as mock
 
 import _test_receipts_isolation  # noqa: F401,E402 -- sets SQUAD_BAT_RECEIPTS_DIR before any coordinator run
 
