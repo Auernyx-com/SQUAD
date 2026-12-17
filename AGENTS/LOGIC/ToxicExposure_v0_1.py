@@ -23,6 +23,14 @@ Gate: Toxic exposure never blocks. Every veteran gets routed.
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 # PACT Act covered locations (burn pit / airborne hazard presumptive)
 PACT_ACT_LOCATIONS = {
@@ -147,13 +155,19 @@ class ToxicExposureProfile:
     county: str = ""
 
 
+def _pact_location_confirmed(profile: ToxicExposureProfile) -> bool:
+    """True only when the veteran named a PACT Act covered location."""
+    locs = [l.lower().strip() for l in profile.locations_served]
+    return any(loc in PACT_ACT_LOCATIONS for loc in locs)
+
+
 def _is_pact_covered(profile: ToxicExposureProfile) -> bool:
-    """Determine if veteran likely qualifies for PACT Act burn pit presumptive."""
+    """PACT Act burn pit track is RELEVANT (era or location). Relevant is not
+    the same as covered: see _pact_location_confirmed (code check C11)."""
     era = (profile.era or "").lower()
     if era in ("post_9_11", "gulf_war"):
         return True
-    locs = [l.lower().strip() for l in profile.locations_served]
-    return any(loc in PACT_ACT_LOCATIONS for loc in locs)
+    return _pact_location_confirmed(profile)
 
 
 def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
@@ -214,11 +228,30 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
     if "burn_pit" in types or "unknown" in types or _is_pact_covered(profile):
         result["flags"].append("pact_act_candidate")
 
-        # Era-specific framing
-        if era == "post_9_11" or _is_pact_covered(profile):
+        # Era-specific framing.
+        # Code check 2026-12-16, C11: era alone used to produce the
+        # "Presumptive Claim" headline with no location check, and the
+        # gulf_war branch below could never run (era gulf_war already made
+        # this first branch true). Gulf War is checked first now, and the
+        # presumptive headline needs a named covered location; era alone
+        # gets "check whether your locations are covered".
+        location_confirmed = _pact_location_confirmed(profile)
+        if era == "gulf_war":
             result["primary_path"] = (
-                "PACT Act (2022) — Burn Pit / Airborne Hazard Presumptive Claim"
+                "Gulf War / PACT Act — check both presumptive paths for your service locations"
             )
+            result["notes"].append(
+                "Gulf War veterans who served in covered locations may have TWO separate pathways "
+                "to service connection: Gulf War illness presumptives AND PACT Act burn pit / "
+                "airborne hazard coverage. A VSO can check your service locations against both."
+            )
+        if era == "post_9_11" or location_confirmed or era == "gulf_war":
+            if era != "gulf_war":
+                result["primary_path"] = (
+                    "PACT Act (2022) — Burn Pit / Airborne Hazard Presumptive Claim"
+                    if location_confirmed else
+                    "PACT Act (2022) — check whether your service locations are covered"
+                )
             result["notes"].append(
                 "THE KEY FACT most OIF/OEF veterans don't know: "
                 "You no longer have to prove your condition was caused by burn pits. "
@@ -241,15 +274,6 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
                 "from service, file now."
             )
 
-        elif era == "gulf_war":
-            result["primary_path"] = (
-                "Gulf War / PACT Act — Burn Pit + Gulf War Syndrome Presumptive"
-            )
-            result["notes"].append(
-                "Gulf War veterans qualify for BOTH Gulf War Syndrome presumptives "
-                "AND PACT Act burn pit/airborne hazard coverage. "
-                "You may have two separate pathways to service connection."
-            )
 
         if profile.was_previously_denied:
             result["flags"].append("refile_candidate")
@@ -381,11 +405,11 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
         )
         if not result["next_action"]:
             result["next_action"] = (
-                "Call 1-866-606-8198 (VA Camp Lejeune helpline) or go to va.gov/Camp-Lejeune. "
+                f"Call {_cc.VA_CAMP_LEJEUNE} (VA Camp Lejeune helpline) or go to va.gov/Camp-Lejeune. "
                 "Gather any documentation of your time at Camp Lejeune — orders, housing records, unit records. "
                 "Even approximate dates are enough to start."
             )
-        result["key_resources"].append("VA Camp Lejeune helpline — 1-866-606-8198")
+        result["key_resources"].append(f"VA Camp Lejeune helpline — {_cc.VA_CAMP_LEJEUNE}")
 
     # ── TRACK 4: GULF WAR SYNDROME ────────────────────────────────────────────
     if "gulf_war_syndrome" in types or (era == "gulf_war" and "burn_pit" not in types):
@@ -500,7 +524,7 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
         result["secondary_options"].append(
             "Enroll in VA health care first — PACT Act expanded eligibility. "
             "Veterans with toxic exposure service may now qualify even if previously denied healthcare. "
-            "Apply at va.gov/health-care/apply or call 1-800-827-1000."
+            f"Apply at va.gov/health-care/apply or call {_cc.VA_MAIN_LINE}."
         )
         result["notes"].append(
             "VA healthcare enrollment unlocks the free toxic exposure health screening — "
@@ -520,7 +544,7 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
     if not result["primary_path"]:
         result["primary_path"] = "Toxic Exposure Review — PACT Act May Apply"
         result["next_action"] = (
-            "Call 1-800-827-1000 and ask specifically about PACT Act eligibility and "
+            f"Call {_cc.VA_MAIN_LINE} and ask specifically about PACT Act eligibility and "
             "the Airborne Hazards and Open Burn Pit Registry. "
             "Contact a VSO for a full toxic exposure review."
         )

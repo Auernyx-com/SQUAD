@@ -19,6 +19,14 @@ to a specific resource — no generic "contact VA" without a named program.
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 @dataclass
 class WomenVetProfile:
@@ -80,7 +88,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
         "Your advocate inside the system. Ask for them by name at your VA."
     )
     result["key_resources"].append(
-        "Women Veterans Call Center — 1-855-829-6636 (M–F 8am–10pm ET, Sat 8am–6:30pm ET). "
+        f"Women Veterans Call Center — {_cc.WOMEN_VETERANS_CALL_CENTER} (M–F 8am–10pm ET, Sat 8am–6:30pm ET). "
         "Direct line, trained specifically for women veterans."
     )
 
@@ -100,23 +108,23 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
         result["secondary_options"].extend([
             "HUD-VASH — VA-supported housing voucher program. Women veterans are eligible. "
             "Single women with children receive priority consideration at many CoCs. "
-            "Contact your VA social worker or call 1-877-4AID-VET (1-877-424-3838).",
+            f"Contact your VA social worker or call {_cc.VA_HOMELESS_VETERANS}.",
             "SSVF (Supportive Services for Veteran Families) — "
             "specifically designed for veteran families including single mothers. "
             "Rapid rehousing and prevention funds. Find grantees at va.gov/homeless/ssvf",
             "Women veteran-specific shelters — VA has expanded women-only shelter capacity. "
-            "Call 1-877-424-3838 (VA homeless hotline) and specifically ask for women-only options.",
+            f"Call {_cc.VA_HOMELESS_VETERANS} (VA homeless hotline) and specifically ask for women-only options.",
             "Childcare support in transitional housing — if you have children, ask specifically "
             "about programs that accommodate families. Many VA transitional housing programs do.",
         ])
         result["key_resources"].extend([
-            "VA Homeless Veterans Hotline — 1-877-424-3838",
+            f"VA Homeless Veterans Hotline — {_cc.VA_HOMELESS_VETERANS}",
             "SSVF Grantee Finder — va.gov/homeless/ssvf",
         ])
         if profile.housing_situation == "homeless":
             result["flags"].append("homeless_urgent")
             result["next_action"] = result["next_action"] or (
-                "Call VA Homeless Veterans Hotline NOW: 1-877-424-3838. "
+                f"Call VA Homeless Veterans Hotline NOW: {_cc.VA_HOMELESS_VETERANS}. "
                 "Ask specifically for women veteran services and whether women-only shelter is available."
             )
 
@@ -156,7 +164,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
         if not result["next_action"]:
             result["next_action"] = (
                 "Contact your VA Women's Health primary care provider immediately. "
-                "If not enrolled, call 1-855-829-6636 (Women Veterans Call Center) today."
+                f"If not enrolled, call {_cc.WOMEN_VETERANS_CALL_CENTER} (Women Veterans Call Center) today."
             )
 
     # ── TRACK 3: MST ──────────────────────────────────────────────────────────
@@ -168,7 +176,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
             "VA MST care — free, confidential, NO in-service report required. "
             "This is federal law. No co-pays for conditions related to MST. "
             "Access through any VA facility — ask for the MST Coordinator.",
-            "Safe Helpline — 1-800-773-7927 — confidential DoD support for sexual assault survivors. "
+            f"Safe Helpline — {_cc.SAFE_HELPLINE} — confidential DoD support for sexual assault survivors. "
             "Available 24/7, staffed by trained advocates.",
             "MST outpatient programs — VA has MST-specialized outpatient mental health programs "
             "at many facilities. Residential programs also exist for severe PTSD related to MST.",
@@ -178,7 +186,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
         ])
         result["key_resources"].extend([
             "VA MST Support — va.gov/health-care/health-needs-conditions/military-sexual-trauma",
-            "Safe Helpline — 1-800-773-7927",
+            f"Safe Helpline — {_cc.SAFE_HELPLINE}",
             "Protect Our Defenders — protectourdefenders.com",
             "Service Women's Action Network — servicewomen.org",
         ])
@@ -192,7 +200,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
             result["next_action"] = (
                 "Contact your VA facility's MST Coordinator — "
                 "ask for them by name at any VA medical center. "
-                "Alternatively call the Women Veterans Call Center: 1-855-829-6636."
+                f"Alternatively call the Women Veterans Call Center: {_cc.WOMEN_VETERANS_CALL_CENTER}."
             )
 
     # ── TRACK 4: MENTAL HEALTH ────────────────────────────────────────────────
@@ -208,8 +216,11 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
             "Veterans do not need to be enrolled in VA health care to use Vet Centers. "
             "Find at va.gov/find-locations (select Vet Center).",
             "Crisis line — 988, press 1. Text 838255. Chat at veteranscrisisline.net.",
+            # Code check 2026-12-16, C17: the URL here had a space in it
+            # ("va.gov/WOMEN VETERANS/...") and could never load. No checked
+            # URL replaces it yet (B-list); pointing to the call center.
             "Women Veterans Interactive Network (WoVeN) — peer support from other women veterans. "
-            "va.gov/WOMEN VETERANS/ProgramOverview.asp",
+            f"Ask the Women Veterans Call Center ({_cc.WOMEN_VETERANS_CALL_CENTER}) how to join a group near you.",
         ])
         if profile.has_ptsd:
             result["secondary_options"].append(
@@ -248,7 +259,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
         if not result["next_action"]:
             result["next_action"] = (
                 "Request an appointment with a VA Women's Health Primary Care Provider. "
-                "Call 1-855-829-6636 (Women Veterans Call Center) if you need help getting scheduled."
+                f"Call {_cc.WOMEN_VETERANS_CALL_CENTER} (Women Veterans Call Center) if you need help getting scheduled."
             )
 
     # ── TRACK 1: WOMEN'S HEALTH CARE ──────────────────────────────────────────
@@ -265,7 +276,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
             )
             result["key_forms"].append("VA Form 10-10EZ (VA Health Care Application)")
             result["next_action"] = result["next_action"] or (
-                "Call the Women Veterans Call Center (1-855-829-6636) to start enrollment — "
+                f"Call the Women Veterans Call Center ({_cc.WOMEN_VETERANS_CALL_CENTER}) to start enrollment — "
                 "they can walk you through the process and connect you to your facility's WVPM."
             )
         else:
@@ -310,7 +321,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
             "Service Women's Action Network (SWAN) — servicewomen.org — "
             "advocacy, legal resources, peer community for active duty and veteran women.",
             "Final Salute Inc. — finalsaluteinc.org — housing and support specifically for women veterans.",
-            "Women Veterans Interactive (WoVeN) — VA-run peer support network for women veterans.",
+            "Women Veterans Interactive Network (WoVeN) — peer support network for women veterans.",  # C17: was called "VA-run"
             "Veteran Women Igniting the Spirit of Entrepreneurship (VWISE) — "
             "Syracuse IVmF business training for women veteran entrepreneurs.",
             "American Legion Women Veterans programs — legion.org",
@@ -333,7 +344,7 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
     if not result["primary_path"]:
         result["primary_path"] = "Women Veterans Services — Dedicated Support Available"
         result["next_action"] = (
-            "Call the Women Veterans Call Center: 1-855-829-6636. "
+            f"Call the Women Veterans Call Center: {_cc.WOMEN_VETERANS_CALL_CENTER}. "
             "Ask for your facility's Women Veterans Program Manager."
         )
 

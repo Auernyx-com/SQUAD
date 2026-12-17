@@ -116,8 +116,13 @@ _DISCHARGE_MAP: Dict[str, str] = {
     # Administrative, non-punitive separation under 180 days — closer to
     # "general" than to any punitive category. Documented approximation.
     "entry_level": "general",
-    # Deliberately NOT remapped — see module docstring.
-    "medical": "medical",
+    # Code check 2026-12-16, C4: "medical" is a SEPARATION TYPE, not a
+    # character of discharge. Every router rejected it and asked "What type
+    # of discharge?" with no way to say "medically retired, Honorable". The
+    # character is unknown from this answer -> "unknown" (honest note in
+    # each router), and separation_type="medical" is sent alongside so the
+    # coordinator's MEDICAL_RETIREMENT_VA_DISPUTE check still sees it.
+    "medical": "unknown",
     "unknown": "unknown",
 }
 
@@ -439,6 +444,16 @@ def _map_need_branches(raw_list: Any) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
+# Code check 2026-12-16, C1: a first-time veteran choosing "claims" got only
+# health-care enrollment from Medical. "claims" from a veteran with no rating
+# yet (never / contacted_only / healthcare_only) is exactly an initial
+# claim. Denied veterans are left out on purpose: their appeal track runs on
+# recent_denial instead. Rated veterans' claims route through Track 3.
+def _wants_initial_claim(need_list: Any, va_history_raw: Any) -> bool:
+    return ("claims" in _str_list(need_list)
+            and _str(va_history_raw) in ("never", "contacted_only", "healthcare_only"))
+
+
 def _is_survivor_or_dependent(service_status_raw: Any) -> bool:
     return _str(service_status_raw) == "surviving_family"
 
@@ -554,6 +569,7 @@ def build_coordinator_intake(
         # Flat fields the division routers actually read directly off the
         # intake dict (confirmed by reading each router's _build_profile).
         "discharge": _map_discharge(q.get("discharge")),
+        "separation_type": "medical" if _str(q.get("discharge")) == "medical" else "",
         "era": _map_era(era_list),
         "is_transitioning": _era_includes_transitioning(era_list),
         "disability_rating": _map_disability_rating(q.get("disability_rating")),
@@ -590,7 +606,8 @@ def build_coordinator_intake(
         # need_branches / is_survivor_or_dependent -- see the module-level
         # comments above _map_need_branches and _is_survivor_or_dependent
         # for why these exist and exactly what they do and don't unlock.
-        "need_branches": _map_need_branches(need_list),
+        "need_branches": _map_need_branches(need_list)
+        + (["initial_claim"] if _wants_initial_claim(need_list, q.get("va_history")) else []),
         "is_survivor_or_dependent": _is_survivor_or_dependent(q.get("service_status")),
         # Independent-audit finding (2026-09-06), round 2: this bridge never
         # set `legal_needs` at all (confirmed: zero references anywhere in

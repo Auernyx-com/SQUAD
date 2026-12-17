@@ -17,6 +17,14 @@ Gate 1 (discharge) always runs first.
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 @dataclass
 class VaBenefitsProfile:
@@ -86,10 +94,19 @@ def check_qualification(discharge: str) -> dict:
                 "Discharge upgrade worth pursuing in parallel (DRB within 15 yrs, BCMR any time)."
             ),
         }
+    if d in ("unknown", ""):
+        # Code check 2026-12-16, C9: unknown used to get "does not bar access".
+        return {
+            "status": "QUALIFIED",
+            "notes": (
+                "Your discharge type was not given, so Pathfinder cannot say what it opens or limits. "
+                "It is on your DD-214 (block 24). A VSO can confirm which benefits apply."
+            ),
+        }
     return {
         "status": "QUALIFIED",
         "notes": (
-            "Discharge type does not bar access. Eligibility determined by program-specific criteria."
+            "Honorable discharge does not bar access. Eligibility determined by program-specific criteria."
             if d != "general"
             else "General discharge qualifies for most benefits. A small number require honorable — ask your VSO."
         ),
@@ -121,7 +138,17 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
             "National Veterans Legal Services Program (NVLSP) — nvlsp.org",
         ]
         result["flags"].append("dishonorable_hard_block")
-        result["next_action"] = "Contact NVLSP or a veterans law clinic before any other step."
+        # Code check 2026-12-16, C9 (Justin's ruling): honest "most VA
+        # benefits barred" stays; routing continues to non-VA help instead
+        # of "before any other step".
+        result["secondary_options"].append(
+            "State veterans programs and nonprofits (listed below) -- some do not depend on "
+            "VA discharge status; ask each one directly"
+        )
+        result["next_action"] = (
+            "Contact NVLSP or a veterans law clinic to start a discharge upgrade. "
+            "While it runs, contact the state and nonprofit resources listed -- you do not have to wait."
+        )
         result["notes"].append(qual["notes"])
         return result
 
@@ -363,7 +390,7 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
         ])
         result["flags"].append("burial_track")
         result["next_action"] = result["next_action"] or (
-            "Call the National Cemetery Scheduling Office: 1-800-535-1117. "
+            f"Call the National Cemetery Scheduling Office: {_cc.NATIONAL_CEMETERY_SCHEDULING}. "
             "For burial allowance, file within 2 years of burial. "
             "Pre-need determination can be done now at va.gov/burials-memorials."
         )
@@ -376,7 +403,7 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
     if not result["primary_path"]:
         result["primary_path"] = "VA Benefits Review — contact a VSO for full eligibility check"
         result["next_action"] = (
-            "Call 1-800-827-1000 or visit va.gov to connect with your VA Regional Office. "
+            f"Call {_cc.VA_MAIN_LINE} or visit va.gov to connect with your VA Regional Office. "
             "A VSO (DAV, VFW, American Legion) reviews your full picture at no cost."
         )
 

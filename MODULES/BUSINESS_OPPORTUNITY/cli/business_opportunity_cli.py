@@ -148,6 +148,11 @@ def main():
     else:
         print_result(result)
 
+    # Code check 2026-12-16, C25: always exited 0, even for NEEDS_INPUT /
+    # FAILED_CLOSED. 0 = routed, 3 = needs input, 1 = failed.
+    status = result.get('status')
+    sys.exit(0 if status == 'OK' else 3 if status == 'NEEDS_INPUT' else 1)
+
 
 if __name__ == '__main__':
     main()

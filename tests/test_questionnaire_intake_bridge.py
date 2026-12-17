@@ -39,11 +39,14 @@ class DischargeMappingTest(unittest.TestCase):
         self.assertEqual(bridge._map_discharge(None), "unknown")
         self.assertEqual(bridge._map_discharge(""), "unknown")
 
-    def test_medical_is_passed_through_unchanged_on_purpose(self):
-        # Deliberately NOT remapped: pf_coordinator_v1's own
-        # MEDICAL_RETIREMENT_VA_DISPUTE edge case checks discharge=="medical"
-        # directly. Remapping it here would break that check.
-        self.assertEqual(bridge._map_discharge("medical"), "medical")
+    def test_medical_is_a_separation_type_not_a_character(self):
+        # Code check 2026-12-16, C4: "medical" used to pass through and every
+        # router rejected it. The character of discharge is unknown from that
+        # answer; separation_type carries "medical" for the coordinator's
+        # MEDICAL_RETIREMENT_VA_DISPUTE check.
+        self.assertEqual(bridge._map_discharge("medical"), "unknown")
+        intake = bridge.build_coordinator_intake({"discharge": "medical"}, case_id="CASE_TEST_C4")
+        self.assertEqual(intake["separation_type"], "medical")
 
 
 class EraMappingTest(unittest.TestCase):
@@ -281,12 +284,12 @@ class BuildCoordinatorIntakeEndToEndTest(unittest.TestCase):
         intake = bridge.build_coordinator_intake(questionnaire_intake, case_id="CASE_TEST_MED100")
         self.assertEqual(intake["va_status"], "has_rating")
         self.assertEqual(intake["disability_rating"], 100)
-        # discharge=="medical" is intentionally outside VALID_DISCHARGE —
-        # the router should ask a clarifying question, not crash or silently
-        # misroute. This pins that documented, intentional behavior.
+        # Code check 2026-12-16, C4: a medically retired veteran now routes
+        # (discharge character "unknown", with an honest note) instead of
+        # NEEDS_INPUT asking a question the questionnaire cannot answer.
         result = coordinator.run_coordinator(intake)
         med_result = next(r for r in result["division_results"] if r["domain"] == "MEDICAL")
-        self.assertEqual(med_result["status"], "NEEDS_INPUT")
+        self.assertEqual(med_result["status"], "COMPLETED")
 
     def test_business_only_minimal_intake_completes(self):
         questionnaire_intake = {

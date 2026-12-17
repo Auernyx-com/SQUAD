@@ -124,10 +124,21 @@ def run(payload: Dict[str, Any]) -> TransportationResult:
     audit: Dict[str, Any] = {
         "module": "TRANSPORTATION",
         "version": "0.1.0",
-        "input_keys": sorted(payload.keys()),
+        "input_keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
     }
 
-    errors = _validate(payload)
+    # Code check 2026-12-16, C25: a non-object payload ('[1]') or an empty
+    # discharge list crashed with a traceback before the try below. An
+    # unknown shape is Law 1 trigger 2 (unknown schema): it is raised inside
+    # the routing try so it closes with this division's direct contact.
+    _early_exc = None
+    errors = None
+    try:
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        errors = _validate(payload)
+    except Exception as exc:  # noqa: BLE001 -- re-raised in the routing try below
+        _early_exc = exc
     if errors:
         return TransportationResult(
             status="NEEDS_INPUT",
@@ -143,6 +154,8 @@ def run(payload: Dict[str, Any]) -> TransportationResult:
         )
 
     try:
+        if _early_exc is not None:
+            raise _early_exc
         profile = _build_profile(payload)
         routing = route_transportation(profile)
     except Exception as exc:
@@ -154,9 +167,11 @@ def run(payload: Dict[str, Any]) -> TransportationResult:
             next_action="Call 211 for local transport resources or contact your VA social worker.",
             key_resources=["211.org", "DAV — dav.org/find-a-chapter"],
             key_forms=[],
-            notes=[str(exc)],
+            # Code check 2026-12-16, C26: the raw exception text used to be
+            # shown to the veteran here; it stays in the audit only.
+            notes=["Pathfinder hit an internal error while routing this area. The contact above can help you directly."],
             questions=[],
-            audit={**audit, "exception": str(exc)},
+            audit={**audit, "exception": f"{type(exc).__name__}: {exc}"[:300]},
         )
 
     result_flags = routing.get("flags", [])

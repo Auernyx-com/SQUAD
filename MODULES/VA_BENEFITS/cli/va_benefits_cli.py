@@ -18,6 +18,14 @@ from dataclasses import asdict
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from va_benefits_router import run
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 def result_to_dict(result) -> dict:
     return {
@@ -46,8 +54,8 @@ def print_result(result) -> None:
         return
 
     if result.status == 'FAILED_CLOSED':
-        print('\n  Routing failed. Contact a VSO directly:')
-        print('    1-800-827-1000  |  va.gov')
+        print('\n  Routing failed. Call the VA benefits line, or ask a VSO for free help:')  # C26
+        print(f'    {_cc.VA_MAIN_LINE}  |  va.gov')
         if result.notes:
             for note in result.notes:
                 print(f'    {note}')
@@ -202,6 +210,11 @@ def main():
         print(json.dumps(result_to_dict(result), indent=2))
     else:
         print_result(result)
+
+    # Code check 2026-12-16, C25: always exited 0, even for NEEDS_INPUT /
+    # FAILED_CLOSED. 0 = routed, 3 = needs input, 1 = failed.
+    status = result.status
+    sys.exit(0 if status == 'OK' else 3 if status == 'NEEDS_INPUT' else 1)
 
 
 if __name__ == '__main__':

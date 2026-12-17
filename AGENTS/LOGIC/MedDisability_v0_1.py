@@ -17,6 +17,14 @@ Decision tracks:
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 @dataclass
 class VetMedProfile:
@@ -112,14 +120,29 @@ def check_qualification(discharge: str) -> dict:
             ),
         }
 
-    if d in ("honorable", "general", "unknown", ""):
+    if d in ("unknown", ""):
+        # Code check 2026-12-16, C9: an unknown discharge used to get
+        # "Discharge type does not bar access" -- a claim nobody checked.
+        return {
+            "status": "QUALIFIED",
+            "access": ["Depends on your character of discharge -- check your DD-214"],
+            "blocked": [],
+            "upgrade_path": False,
+            "notes": (
+                "Your discharge type was not given, so Pathfinder cannot say what it opens or limits. "
+                "Your character of discharge is on your DD-214 (block 24). Routing below assumes "
+                "standard rules -- a VSO can confirm what applies to you."
+            ),
+        }
+
+    if d in ("honorable", "general"):
         return {
             "status": "QUALIFIED",
             "access": ["Full VA healthcare and benefits access (standard eligibility rules apply)"],
             "blocked": [],
             "upgrade_path": False,
             "notes": (
-                "Discharge type does not bar access. Standard eligibility rules apply. "
+                "Honorable discharge does not bar access. Standard eligibility rules apply. "
                 "Specific program eligibility depends on service history, rating, and income."
             ) if d != "general" else (
                 "General discharge qualifies for most VA benefits. "
@@ -170,11 +193,23 @@ def route_med_disability(profile: VetMedProfile) -> dict:
             "Veterans law clinic through a law school near you",
         ]
         result["flags"].append("dishonorable_hard_block")
+        # Code check 2026-12-16, C9 (Justin's ruling): keep the honest "most
+        # VA benefits barred" note, then keep routing. This used to say "no
+        # other VA process can move forward" -- the veteran still gets the
+        # state programs, nonprofits and legal help below. Which VA care is
+        # still open after a dishonorable discharge is NOT CHECKED against
+        # VA.gov, so no VA-care claim is made either way.
+        result["secondary_options"].append(
+            "State veterans programs and nonprofits (listed below) -- some do not depend on "
+            "VA discharge status; ask each one directly"
+        )
         result["next_action"] = (
-            "Contact a veterans law clinic or NVLSP (nvlsp.org) to start discharge upgrade. "
-            "This is step one — no other VA process can move forward until discharge is upgraded."
+            "Contact a veterans law clinic or NVLSP (nvlsp.org) to start a discharge upgrade. "
+            "While it runs, contact the state and nonprofit resources listed -- you do not have to wait."
         )
         result["notes"].append(qualification["notes"])
+        # No VA-benefit tracks below: they assume VA access. Local
+        # resources are still added by the router.
         return result
 
     if qualification["status"] == "LIMITED":
@@ -198,7 +233,7 @@ def route_med_disability(profile: VetMedProfile) -> dict:
         result["flags"].append("not_enrolled")
         result["key_forms"].append("VA Form 10-10EZ (Healthcare Enrollment)")
         result["next_action"] = (
-            "Apply online at va.gov/health-care/apply or call 1-877-222-8387. "
+            f"Apply online at va.gov/health-care/apply or call {_cc.VA_HEALTH_ENROLLMENT}. "
             "Bring DD-214. If OTH discharge, ask specifically about MST care or combat veteran eligibility."
         )
 
@@ -211,7 +246,12 @@ def route_med_disability(profile: VetMedProfile) -> dict:
         # No early return — mental health track still runs below if flags set
 
     # ── TRACK 2: ENROLLED, NO RATING — FILE INITIAL CLAIM ────────────────────
-    elif profile.va_status == "enrolled_no_rating" or "initial_claim" in profile.need_branches:
+    # Code check 2026-12-16, C1: this was an `elif` behind Track 1, so a
+    # first-time veteran asking for claim help got ONLY enrollment. Now it
+    # also runs for a not-enrolled veteran who asked for a claim; enrollment
+    # guidance from Track 1 is kept and the claim is added beside it.
+    track1_ran = "not_enrolled" in result["flags"]
+    if profile.va_status == "enrolled_no_rating" or "initial_claim" in profile.need_branches:
         # Independent-audit finding (2026-09-06), round 2: this track runs
         # BEFORE Track 3 (appeals) below and used to claim primary_path/
         # next_action unconditionally. Track 3's own assignment is correctly
@@ -233,13 +273,17 @@ def route_med_disability(profile: VetMedProfile) -> dict:
         # this fix; they were never the bug, and VSO help / DD-214 matter
         # for an appeal too.
         if not profile.recent_denial:
-            result["primary_path"] = "Initial Disability Claim — VA Form 21-526EZ"
-        result["secondary_options"] = [
+            result["primary_path"] = (
+                "Initial Disability Claim — VA Form 21-526EZ (and VA health care enrollment — VA Form 10-10EZ)"
+                if track1_ran else "Initial Disability Claim — VA Form 21-526EZ"
+            )
+        claim_options = [
             "Free VSO assistance (DAV, VFW, American Legion — accredited claim agents)",
             "VA Regional Office in-person appointment",
             "Nexus letter from private doctor (connects condition to service)",
             "Buddy statements (fellow service members as evidence)",
         ]
+        result["secondary_options"] = claim_options + (result["secondary_options"] if track1_ran else [])
         result["flags"].append("unrated_claim_candidate")
         result["key_forms"].extend([
             "VA Form 21-526EZ (Disability Compensation)",
@@ -250,6 +294,8 @@ def route_med_disability(profile: VetMedProfile) -> dict:
             result["next_action"] = (
                 "File at va.gov/disability/file-disability-claim or visit your nearest VA Regional Office. "
                 "Contact a VSO first — they are free and dramatically improve approval rates."
+                + (" You can apply for VA health care at the same time at va.gov/health-care/apply."
+                   if track1_ran else "")
             )
         result["notes"].append(
             "Filing date matters — your effective date is the date VA receives your claim. "
@@ -418,7 +464,7 @@ def route_med_disability(profile: VetMedProfile) -> dict:
         if not result["primary_path"]:
             result["primary_path"] = "VA Mental Health Services — contact nearest VAMC or Vet Center"
             result["next_action"] = (
-                "Call 1-800-827-1000 to reach your nearest VA and ask for Mental Health Services. "
+                f"Call {_cc.VA_MAIN_LINE} to reach your nearest VA and ask for Mental Health Services. "
                 "Vet Centers (vetcenter.va.gov) are lower-barrier and open to OTH discharge. "
                 "Crisis: call or text 988, then press 1."
             )
@@ -427,7 +473,7 @@ def route_med_disability(profile: VetMedProfile) -> dict:
     if not result["primary_path"]:
         result["primary_path"] = "VA Benefits Review — contact a VSO for full eligibility check"
         result["next_action"] = (
-            "Call 1-800-827-1000 or visit va.gov to connect with your nearest VA Regional Office. "
+            f"Call {_cc.VA_MAIN_LINE} or visit va.gov to connect with your nearest VA Regional Office. "
             "A VSO (DAV, VFW, American Legion) can review your full situation at no cost."
         )
 

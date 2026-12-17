@@ -156,7 +156,9 @@ _EDGE_CASE_PATTERNS: list[dict[str, Any]] = [
             "Accredited attorney recommended, not standard VSO intake."
         ),
         "check": lambda i: (
-            i.get("discharge") == "medical" and
+            # C4: the bridge now sends separation_type="medical" (discharge
+            # is a character, unknown from that answer); old shape kept.
+            (i.get("separation_type") == "medical" or i.get("discharge") == "medical") and
             i.get("medical_retirement_va_dispute") is True
         ),
     },

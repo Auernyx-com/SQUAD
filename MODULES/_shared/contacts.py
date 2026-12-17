@@ -58,10 +58,28 @@ CONGRESSIONAL_NOTE   = (
 
 DAV_SERVICE_LINE           = "1-800-741-4990"   # Disabled American Veterans
 COHEN_VETERANS_NETWORK     = "1-855-204-5784"   # Mental health + legal navigation
-SERVICEMEMBER_LEGAL_CENTER = "1-800-342-9647"   # Free legal help (also Military OneSource)
+# Code check 2026-12-16, C12: this number was labeled "Servicemember Legal
+# Center" in some places and "Military OneSource" in others (Legal_v0_1.py,
+# Housing_v0_1.py). One number, one label: Military OneSource. Which org the
+# number reaches is on the B-list to confirm against the official site.
+MILITARY_ONESOURCE         = "1-800-342-9647"
+SERVICEMEMBER_LEGAL_CENTER = MILITARY_ONESOURCE   # deprecated name, kept so old imports still work
 NVLSP_NOTE                 = "nvlsp.org"         # National Veterans Legal Services Program — no single verified direct line
 SAFE_HELPLINE              = "1-800-773-7927"   # DoD confidential MST/sexual assault support (24/7)
 HUD_HOUSING_COUNSELORS     = "1-800-569-4287"   # HUD-approved counselors — foreclosure, tenant rights
+
+# ---------------------------------------------------------------------------
+# Code check 2026-12-16, C12: numbers that were hardcoded inside division
+# logic/routers/CLIs (despite the one-source rule above) moved here. Values
+# are UNCHANGED from where they were found -- moving them is not
+# re-verifying them. Each is on the B-list for an official-source check.
+# ---------------------------------------------------------------------------
+NATIONAL_DV_HOTLINE          = "1-800-799-7233"   # was in Housing_v0_1.py
+VA_HEALTH_ENROLLMENT         = "1-877-222-8387"   # was in MedDisability_v0_1.py
+VA_CAMP_LEJEUNE              = "1-866-606-8198"   # was in ToxicExposure_v0_1.py (B8)
+NATIONAL_CEMETERY_SCHEDULING = "1-800-535-1117"   # was in VaBenefits_v0_1.py
+WOMEN_VETERANS_CALL_CENTER   = "1-855-829-6636"   # was in WomenVeterans_v0_1.py + router + CLI
+COLORADO_CDOT_INFO           = "303-757-9011"     # was in Transportation_v0_1.py (cotrip.org line)
 
 # ---------------------------------------------------------------------------
 # Branch-specific emergency resources

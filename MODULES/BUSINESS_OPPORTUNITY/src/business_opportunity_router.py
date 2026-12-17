@@ -120,8 +120,22 @@ def route(payload: Dict[str, Any]) -> BusinessOpportunityResult:
             audit={'validation_errors': errors},
         )
 
-    profile = _build_profile(payload)
-    routing = route_business_opportunity(profile)
+    # Code check 2026-12-16, C23: this was the only router with no try
+    # around routing, so an exception reached the coordinator raw. Same
+    # shape as every other router now.
+    try:
+        profile = _build_profile(payload)
+        routing = route_business_opportunity(profile)
+    except Exception as exc:  # noqa: BLE001 -- reported, not swallowed
+        return BusinessOpportunityResult(
+            status='FAILED_CLOSED', primary_path=None, secondary_options=[],
+            certifications=[], flags=['routing_exception'],
+            next_action='Start at vetcert.sba.gov, or ask your local Small Business Development Center (SBDC) for free help.',
+            key_resources=['SBA VetCert: vetcert.sba.gov'],
+            notes=['Pathfinder hit an internal error while routing this area. The contact above can help you directly.'],
+            questions=[],
+            audit={'exception': f'{type(exc).__name__}: {exc}'[:300]},
+        )
 
     key_resources = list(routing.get('key_resources', []))
     local = find_local_resources(

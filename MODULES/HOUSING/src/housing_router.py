@@ -23,6 +23,14 @@ if _SHARED_PATH not in sys.path:
 from Housing_v0_1 import VetHousingProfile, route_housing  # type: ignore
 from local_resources import find_local_resources, format_local_resource_line  # type: ignore
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 VALID_HOUSING_STATUS = {"unhoused", "unstable", "at_risk", "stable", "unknown"}
 VALID_DISCHARGE = {
@@ -53,7 +61,7 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
         errors.append(f"Invalid housing_status '{hs}'. Valid: {sorted(VALID_HOUSING_STATUS)}")
 
     discharge_raw = payload.get("discharge", "")
-    discharge = discharge_raw[0] if isinstance(discharge_raw, list) else discharge_raw
+    discharge = (discharge_raw[0] if discharge_raw else "") if isinstance(discharge_raw, list) else discharge_raw  # C25: [] crashed
     if discharge and discharge not in VALID_DISCHARGE:
         errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
 
@@ -100,7 +108,7 @@ def _build_profile(payload: Dict[str, Any]) -> VetHousingProfile:
 
     def _str_or_first(key: str, default: str = "") -> str:
         val = payload.get(key, default)
-        return val[0] if isinstance(val, list) else (val or default)
+        return (val[0] if val else default) if isinstance(val, list) else (val or default)  # C25: [] crashed
 
     return VetHousingProfile(
         housing_status=payload.get("housing_status", "unknown"),
@@ -151,10 +159,21 @@ def run(payload: Dict[str, Any]) -> HousingResult:
     audit: Dict[str, Any] = {
         "module": "HOUSING",
         "version": "0.1.0",
-        "input_keys": sorted(payload.keys()),
+        "input_keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
     }
 
-    errors = _validate(payload)
+    # Code check 2026-12-16, C25: a non-object payload ('[1]') or an empty
+    # discharge list crashed with a traceback before the try below. An
+    # unknown shape is Law 1 trigger 2 (unknown schema): it is raised inside
+    # the routing try so it closes with this division's direct contact.
+    _early_exc = None
+    errors = None
+    try:
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        errors = _validate(payload)
+    except Exception as exc:  # noqa: BLE001 -- re-raised in the routing try below
+        _early_exc = exc
     if errors:
         return HousingResult(
             status="NEEDS_INPUT",
@@ -170,6 +189,8 @@ def run(payload: Dict[str, Any]) -> HousingResult:
         )
 
     try:
+        if _early_exc is not None:
+            raise _early_exc
         profile = _build_profile(payload)
         routing = route_housing(profile)
     except Exception as exc:
@@ -180,13 +201,15 @@ def run(payload: Dict[str, Any]) -> HousingResult:
             flags=["routing_exception"],
             next_action=(
                 "Call VA National Call Center for Homeless Veterans: "
-                "1-877-4AID-VET (1-877-424-3838) — 24/7."
+                f"{_cc.VA_HOMELESS_VETERANS} — 24/7."
             ),
-            key_resources=["VA National Call Center for Homeless Veterans — 1-877-4AID-VET (1-877-424-3838)"],
+            key_resources=[f"VA National Call Center for Homeless Veterans — {_cc.VA_HOMELESS_VETERANS}"],
             key_forms=[],
-            notes=[str(exc)],
+            # Code check 2026-12-16, C26: the raw exception text used to be
+            # shown to the veteran here; it stays in the audit only.
+            notes=["Pathfinder hit an internal error while routing this area. The contact above can help you directly."],
             questions=[],
-            audit={**audit, "exception": str(exc)},
+            audit={**audit, "exception": f"{type(exc).__name__}: {exc}"[:300]},
         )
 
     key_resources = list(routing.get("key_resources", []))
