@@ -85,8 +85,9 @@ def _build_profile(payload: Dict[str, Any]) -> VetTransportProfile:
         disability_rating=_int_or_none("disability_rating"),
         enrolled_va_healthcare=_bool("enrolled_va_healthcare"),
         is_rural=_bool("is_rural"),
-        has_vehicle=bool(payload.get("has_vehicle", True)),
-        can_drive=bool(payload.get("can_drive", True)),
+        # C24 (do-not-guess): missing answers stay None, never True.
+        has_vehicle=None if payload.get("has_vehicle") is None else bool(payload.get("has_vehicle")),
+        can_drive=None if payload.get("can_drive") is None else bool(payload.get("can_drive")),
         needs_adaptive_vehicle=_bool("needs_adaptive_vehicle"),
         state=payload.get("state", ""),
         county=payload.get("county", ""),

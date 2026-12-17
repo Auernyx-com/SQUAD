@@ -35,6 +35,9 @@ from __future__ import annotations
 
 import json
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +53,7 @@ def _write_temp_shard(providers) -> str:
     f = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
     json.dump({"providers": providers}, f)
     f.close()
+    atexit.register(lambda _p=f.name: _os_tmp.path.exists(_p) and _os_tmp.remove(_p))
     return f.name
 
 

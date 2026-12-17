@@ -51,6 +51,9 @@ from __future__ import annotations
 
 import json
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,7 +87,9 @@ def _decision() -> dict:
 
 
 def _tmp_canon() -> Path:
-    return Path(tempfile.mkdtemp(prefix="ygg-ledger-test-"))
+    d = tempfile.mkdtemp(prefix="ygg-ledger-test-")  # C-check 2026-12-16: removed at exit
+    atexit.register(_shutil_tmp.rmtree, d, True)
+    return Path(d)
 
 
 class CrashRecoveryRegressionTest(unittest.TestCase):

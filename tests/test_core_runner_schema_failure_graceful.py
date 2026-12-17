@@ -36,6 +36,9 @@ from __future__ import annotations
 
 import json
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +55,7 @@ def _write_temp(payload) -> Path:
     f = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
     json.dump(payload, f)
     f.close()
+    atexit.register(lambda _p=f.name: _os_tmp.path.exists(_p) and _os_tmp.remove(_p))
     return Path(f.name)
 
 
@@ -85,6 +89,7 @@ class SchemaFailureProducesGracefulOutputTest(unittest.TestCase):
         payload["input"]["case"] = "not an object"
         in_path = _write_temp(payload)
         out_path = Path(tempfile.NamedTemporaryFile(suffix=".json", delete=False).name)
+        self.addCleanup(lambda: out_path.exists() and out_path.unlink())
 
         run(in_path, output_path=out_path)
 

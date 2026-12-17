@@ -93,7 +93,10 @@ def interactive_intake() -> dict:
         "1": "not_enrolled", "2": "enrolled_no_rating",
         "3": "has_rating", "4": "100_percent_PT"
     }
-    payload["va_status"] = va_map.get(va, "not_enrolled")
+    # Code check 2026-12-16, C24 (do-not-guess): a blank or unknown answer used to become
+    # "not_enrolled". Now it is left out, and the router asks for it.
+    if va in va_map:
+        payload["va_status"] = va_map[va]
 
     # Disability rating if applicable
     if payload["va_status"] in ("has_rating", "100_percent_PT"):

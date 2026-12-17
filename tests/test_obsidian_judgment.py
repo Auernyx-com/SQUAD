@@ -46,6 +46,9 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,7 +60,10 @@ import obsidian_judgment as oj  # noqa: E402
 
 
 def _tmp_repo() -> Path:
-    return Path(tempfile.mkdtemp(prefix="squad-bat-obsidian-test-"))
+    # Code check 2026-12-16 (BROKEN low): temp files/dirs leaked on every run; now removed at exit.
+    d = tempfile.mkdtemp(prefix="squad-bat-obsidian-test-")
+    atexit.register(_shutil_tmp.rmtree, d, True)
+    return Path(d)
 
 
 class ClearJudgmentRequiresRestorationProofTest(unittest.TestCase):

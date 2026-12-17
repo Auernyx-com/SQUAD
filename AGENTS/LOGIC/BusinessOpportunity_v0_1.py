@@ -37,8 +37,10 @@ class BusinessOpportunityProfile:
     disability_rating: Optional[int] = None
 
     # Where they are in business journey
-    # "idea" | "startup" | "existing"
-    business_stage: str = "idea"
+    # "idea" | "startup" | "existing" | "" (not answered)
+    # Code check 2026-12-16, C24 (do-not-guess): the default was "idea", so
+    # every veteran, even one with an existing business, got the startup track.
+    business_stage: str = ""
 
     # What they need help with (multi-select)
     # "certification" | "contracting" | "financing" | "surplus_access" |
@@ -50,10 +52,12 @@ class BusinessOpportunityProfile:
     entity_type: str = "none_yet"
 
     # Veteran owns 51%+ of business (required for all certifications)
-    owns_51_percent: bool = True
+    # None = not answered (C24: was True, assuming the veteran qualifies)
+    owns_51_percent: Optional[bool] = None
 
     # Veteran controls day-to-day operations (required for certification)
-    controls_operations: bool = True
+    # None = not answered (C24: was True)
+    controls_operations: Optional[bool] = None
 
     # Location
     state: str = ""
@@ -107,7 +111,13 @@ def check_certification_eligibility(profile: BusinessOpportunityProfile) -> dict
     flags = []
     notes = []
 
-    if not profile.owns_51_percent:
+    if profile.owns_51_percent is None:
+        flags.append("ownership_not_confirmed")
+        notes.append(
+            "Every veteran business certification requires the veteran to own at least 51% of the business. "
+            "You did not say whether you do -- confirm this before applying."
+        )
+    elif not profile.owns_51_percent:
         flags.append("ownership_threshold_not_met")
         notes.append(
             "All veteran business certifications require the veteran to own at least 51% of the business. "
@@ -115,7 +125,13 @@ def check_certification_eligibility(profile: BusinessOpportunityProfile) -> dict
         )
         return {"certs": [], "flags": flags, "notes": notes}
 
-    if not profile.controls_operations:
+    if profile.controls_operations is None:
+        flags.append("control_not_confirmed")
+        notes.append(
+            "Certifications also require the veteran to control day-to-day management decisions. "
+            "You did not say whether you do -- confirm this before applying."
+        )
+    elif not profile.controls_operations:
         flags.append("control_requirement_not_met")
         notes.append(
             "Certifications require the veteran to control day-to-day management decisions. "
@@ -311,6 +327,11 @@ def route_business_opportunity(profile: BusinessOpportunityProfile) -> dict:
         )
 
     # ── TRACK 5: STARTUP RESOURCES ───────────────────────────────────────────
+    if not profile.business_stage:
+        result["notes"].append(
+            "Tell us whether this is still an idea, a new business, or an existing one -- "
+            "the startup resources below only show for ideas or when you ask for mentorship."
+        )
     if "mentorship" in profile.need_branches or profile.business_stage == "idea":
         result["primary_path"] = result["primary_path"] or "Veteran Startup Resources — Bunker Labs + SCORE"
         result["secondary_options"].extend([

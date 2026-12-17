@@ -66,11 +66,12 @@ class VetTransportProfile:
     # Rural or highly rural location
     is_rural: bool = False
 
-    # Has personal vehicle
-    has_vehicle: bool = True
+    # Has personal vehicle. None = not answered.
+    # Code check 2026-12-16, C24 (do-not-guess): both defaulted to True.
+    has_vehicle: Optional[bool] = None
 
-    # Can drive (or has driver)
-    can_drive: bool = True
+    # Can drive (or has driver). None = not answered.
+    can_drive: Optional[bool] = None
 
     # Needs adaptive vehicle or equipment
     needs_adaptive_vehicle: bool = False
@@ -169,7 +170,7 @@ def route_transportation(profile: VetTransportProfile) -> dict:
             )
 
         # Special mode transport
-        if not profile.can_drive or profile.needs_adaptive_vehicle:
+        if profile.can_drive is False or profile.needs_adaptive_vehicle:
             result["secondary_options"].append(
                 "VA Special Mode Transportation — for veterans who cannot use personal vehicle "
                 "due to medical condition. Covers ambulance, wheelchair van, stretcher van. "
