@@ -98,42 +98,8 @@ def _format_json_path(segments: Iterable[object]) -> str:
     return "".join(parts) if parts else "<root>"
 
 
-def _basic_validate_contract(doc: Any, *, file_path: Path) -> List[str]:
-    errs: List[str] = []
-
-    if not isinstance(doc, dict):
-        return ["Document must be a JSON object."]
-
-    allowed_top = {"contract_id", "schema_version", "timestamp", "input", "output"}
-    extra = sorted(set(doc.keys()) - allowed_top)
-    if extra:
-        errs.append(f"Unexpected top-level keys: {extra}")
-
-    if doc.get("contract_id") != "AUERNYX.Pathfinder.Contract.v1":
-        errs.append("contract_id must equal 'AUERNYX.Pathfinder.Contract.v1'")
-
-    if doc.get("schema_version") != 1:
-        errs.append("schema_version must equal 1")
-
-    ts = doc.get("timestamp")
-    if not isinstance(ts, str) or not _TIMESTAMP_RE.match(ts):
-        errs.append("timestamp must be ISO-8601 (e.g. 2025-12-31T00:00:00Z)")
-
-    inp = doc.get("input")
-    if not isinstance(inp, dict):
-        errs.append("input must be an object")
-
-    if "output" in doc and doc.get("output") is not None and not isinstance(doc.get("output"), dict):
-        errs.append("output (when present) must be an object")
-
-    # Some quick structural checks that commonly bite people.
-    if isinstance(inp, dict):
-        if "stage" not in inp:
-            errs.append("input.stage is required")
-        if "case" not in inp:
-            errs.append("input.case is required")
-
-    return errs
+# Code check 2026-12-16, C41: _basic_validate_contract() was dead code
+# (never called; full jsonschema validation runs instead). Removed.
 
 
 def _get_full_schema_validator(schema_path: Path):
@@ -222,6 +188,12 @@ def main(argv: Sequence[str]) -> int:
     for f in findings[: max(args.max_failures, 0)]:
         print(f"FAIL {f.path}")
         print(f"  {f.error}")
+
+    # Code check 2026-12-16, C41: zero files scanned used to PASS -- a moved
+    # folder or renamed suffix would silently disable this whole check.
+    if total == 0:
+        print("FAIL: 0 contract files scanned -- nothing was validated")
+        return 1
 
     return 0 if not findings else 1
 

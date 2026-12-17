@@ -5,8 +5,9 @@ SQUAD BAT — Business & Opportunity Division routing engine.
 The federal government is REQUIRED by law to award a percentage of contracts
 to veteran-owned and service-disabled veteran-owned small businesses.
 Most veterans who qualify have no idea this exists or how to access it.
-GSA surplus auctions give veterans priority access to government equipment
-and property that would otherwise go to the highest bidder.
+GSA surplus auctions sell government equipment to the public, often below
+market value (code check 2026-12-16, B13: no veteran priority was found on
+any GSA source, so none is claimed).
 
 This division cuts through the red tape.
 
@@ -14,7 +15,7 @@ Tracks:
   1. Certification       — SDVOSB / VOSB (federal + VA), Colorado CDVBE (state)
   2. Federal Contracting — SAM.gov, set-asides, capability statements, eBuy
   3. SBA Programs        — loans, training, mentorship, VetCert
-  4. GSA Surplus         — auctions, excess property, priority access
+  4. GSA Surplus         — public auctions, excess property
   5. Startup Resources   — Bunker Labs, SCORE, SBDCs, veteran accelerators
   6. Colorado Specific   — PTAP, CDVBE, state set-asides
 
@@ -37,8 +38,10 @@ class BusinessOpportunityProfile:
     disability_rating: Optional[int] = None
 
     # Where they are in business journey
-    # "idea" | "startup" | "existing"
-    business_stage: str = "idea"
+    # "idea" | "startup" | "existing" | "" (not answered)
+    # Code check 2026-12-16, C24 (do-not-guess): the default was "idea", so
+    # every veteran, even one with an existing business, got the startup track.
+    business_stage: str = ""
 
     # What they need help with (multi-select)
     # "certification" | "contracting" | "financing" | "surplus_access" |
@@ -50,10 +53,12 @@ class BusinessOpportunityProfile:
     entity_type: str = "none_yet"
 
     # Veteran owns 51%+ of business (required for all certifications)
-    owns_51_percent: bool = True
+    # None = not answered (C24: was True, assuming the veteran qualifies)
+    owns_51_percent: Optional[bool] = None
 
     # Veteran controls day-to-day operations (required for certification)
-    controls_operations: bool = True
+    # None = not answered (C24: was True)
+    controls_operations: Optional[bool] = None
 
     # Location
     state: str = ""
@@ -107,7 +112,13 @@ def check_certification_eligibility(profile: BusinessOpportunityProfile) -> dict
     flags = []
     notes = []
 
-    if not profile.owns_51_percent:
+    if profile.owns_51_percent is None:
+        flags.append("ownership_not_confirmed")
+        notes.append(
+            "Every veteran business certification requires the veteran to own at least 51% of the business. "
+            "You did not say whether you do -- confirm this before applying."
+        )
+    elif not profile.owns_51_percent:
         flags.append("ownership_threshold_not_met")
         notes.append(
             "All veteran business certifications require the veteran to own at least 51% of the business. "
@@ -115,7 +126,13 @@ def check_certification_eligibility(profile: BusinessOpportunityProfile) -> dict
         )
         return {"certs": [], "flags": flags, "notes": notes}
 
-    if not profile.controls_operations:
+    if profile.controls_operations is None:
+        flags.append("control_not_confirmed")
+        notes.append(
+            "Certifications also require the veteran to control day-to-day management decisions. "
+            "You did not say whether you do -- confirm this before applying."
+        )
+    elif not profile.controls_operations:
         flags.append("control_requirement_not_met")
         notes.append(
             "Certifications require the veteran to control day-to-day management decisions. "
@@ -283,10 +300,10 @@ def route_business_opportunity(profile: BusinessOpportunityProfile) -> dict:
 
     # ── TRACK 4: GSA SURPLUS & AUCTIONS ──────────────────────────────────────
     if "surplus_access" in profile.need_branches:
-        result["primary_path"] = result["primary_path"] or "GSA Surplus & Auctions — Priority Access for Veterans"
+        result["primary_path"] = result["primary_path"] or "GSA Surplus & Auctions — public bidding on federal equipment"
         result["secondary_options"].extend([
             "GSA Auctions (gsaauctions.gov) — surplus federal property: vehicles, equipment, electronics, furniture. "
-            "Veteran-owned businesses get priority bidding status.",
+            "Open public bidding; there is no veteran priority.",
             "GSA Xcess (gsaxcess.gov) — excess federal property transferred to eligible organizations; "
             "nonprofits and government entities get first access before public auction",
             "1033 Program — DoD surplus equipment to law enforcement; note: not for general veteran use",
@@ -300,17 +317,19 @@ def route_business_opportunity(profile: BusinessOpportunityProfile) -> dict:
         result["flags"].append("gsa_surplus_track")
         result["next_action"] = result["next_action"] or (
             "Register at gsaauctions.gov — free account, takes 10 minutes. "
-            "Set up alerts for categories relevant to your business or personal use. "
-            "Bring your DD-214 documentation when registering to flag veteran status for priority access."
+            "Set up alerts for categories relevant to your business or personal use."
         )
         result["notes"].append(
-            "GSA Auctions is one of the most underutilized veteran benefits in existence. "
-            "The federal government regularly disposes of functional equipment at a fraction of market cost. "
-            "Veteran-owned businesses with active SAM.gov registration get priority. "
-            "This is not common knowledge — spread it."
+            "GSA Auctions is not a veteran benefit; anyone can bid. It is still worth knowing: "
+            "the federal government regularly sells working equipment at a fraction of market cost."
         )
 
     # ── TRACK 5: STARTUP RESOURCES ───────────────────────────────────────────
+    if not profile.business_stage:
+        result["notes"].append(
+            "Tell us whether this is still an idea, a new business, or an existing one -- "
+            "the startup resources below only show for ideas or when you ask for mentorship."
+        )
     if "mentorship" in profile.need_branches or profile.business_stage == "idea":
         result["primary_path"] = result["primary_path"] or "Veteran Startup Resources — Bunker Labs + SCORE"
         result["secondary_options"].extend([

@@ -21,6 +21,14 @@ if _SHARED_PATH not in sys.path:
 from WomenVeterans_v0_1 import WomenVetProfile, route_women_veterans  # type: ignore
 from local_resources import find_local_resources, format_local_resource_line  # type: ignore
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 VALID_NEEDS = {
     "healthcare", "maternity", "mst", "mental_health", "reproductive_health",
@@ -119,7 +127,7 @@ def _validate(payload: Dict[str, Any]) -> List[str]:
                 errors.append(f"Invalid need '{n}'. Valid: {sorted(VALID_NEEDS)}")
 
     discharge_raw = payload.get("discharge", "")
-    discharge = discharge_raw[0] if isinstance(discharge_raw, list) else discharge_raw
+    discharge = (discharge_raw[0] if discharge_raw else "") if isinstance(discharge_raw, list) else discharge_raw  # C25: [] crashed
     if discharge and discharge not in VALID_DISCHARGE:
         errors.append(f"Invalid discharge '{discharge}'. Valid: {sorted(VALID_DISCHARGE)}")
 
@@ -171,7 +179,7 @@ def _build_profile(payload: Dict[str, Any]) -> WomenVetProfile:
         has_depression_anxiety=_bool("has_depression_anxiety"),
         housing_situation=_resolve_housing_status(payload),
         disability_rating=_int_or_none("disability_rating"),
-        discharge=(lambda v: v[0] if isinstance(v, list) else v)(payload.get("discharge", "unknown")),
+        discharge=(lambda v: (v[0] if v else "unknown") if isinstance(v, list) else v)(payload.get("discharge", "unknown")),  # C25
         state=payload.get("state", ""),
         county=payload.get("county", ""),
     )
@@ -222,10 +230,21 @@ def run(payload: Dict[str, Any]) -> WomenVeteransResult:
     audit: Dict[str, Any] = {
         "module": "WOMEN_VETERANS",
         "version": "0.1.0",
-        "input_keys": sorted(payload.keys()),
+        "input_keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
     }
 
-    errors = _validate(payload)
+    # Code check 2026-12-16, C25: a non-object payload ('[1]') or an empty
+    # discharge list crashed with a traceback before the try below. An
+    # unknown shape is Law 1 trigger 2 (unknown schema): it is raised inside
+    # the routing try so it closes with this division's direct contact.
+    _early_exc = None
+    errors = None
+    try:
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        errors = _validate(payload)
+    except Exception as exc:  # noqa: BLE001 -- re-raised in the routing try below
+        _early_exc = exc
     if errors:
         return WomenVeteransResult(
             status="NEEDS_INPUT",
@@ -241,6 +260,8 @@ def run(payload: Dict[str, Any]) -> WomenVeteransResult:
         )
 
     try:
+        if _early_exc is not None:
+            raise _early_exc
         profile = _build_profile(payload)
         routing = route_women_veterans(profile)
     except Exception as exc:
@@ -249,12 +270,14 @@ def run(payload: Dict[str, Any]) -> WomenVeteransResult:
             primary_path=None,
             secondary_options=[],
             flags=["routing_exception"],
-            next_action="Call the Women Veterans Call Center: 1-855-829-6636.",
-            key_resources=["Women Veterans Call Center — 1-855-829-6636"],
+            next_action=f"Call the Women Veterans Call Center: {_cc.WOMEN_VETERANS_CALL_CENTER}.",
+            key_resources=[f"Women Veterans Call Center — {_cc.WOMEN_VETERANS_CALL_CENTER}"],
             key_forms=[],
-            notes=[str(exc)],
+            # Code check 2026-12-16, C26: the raw exception text used to be
+            # shown to the veteran here; it stays in the audit only.
+            notes=["Pathfinder hit an internal error while routing this area. The contact above can help you directly."],
             questions=[],
-            audit={**audit, "exception": str(exc)},
+            audit={**audit, "exception": f"{type(exc).__name__}: {exc}"[:300]},
         )
 
     result_flags = routing.get("flags", [])

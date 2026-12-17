@@ -1,5 +1,96 @@
 # Changelog
 
+## 2026-12-16 — Full code check fix pass (backend)
+
+From the 2026-12-16 code check. Each fix has a test that fails on the old
+code and passes on the new. Suite: 370 tests before, 445 after (the 12
+intake_gate tests went with the module). Nothing is live until the worker
+calls the Python side; this ships in one release with pathfinder-worker
+#29 and wyerd-squad #23.
+
+- **Benefit facts** (B1-B13, B16; checked against official pages on
+  2026-12-16, quotes in the master list): VGLI is 1 year and 120 days (and
+  months 15-16 say "check the exact date" instead of guessing). S-DVI closed
+  after Dec 31, 2022, so it is never offered as open. Korea DMZ Agent Orange
+  needs DMZ service 1967-1971: the Korean War era alone gets a pointer, and a
+  named Korea location now starts the track at any era. TDIU states the full
+  rule (60% single, or 40% + combined 70%). A General discharge is told the GI
+  Bill normally needs Honorable. Camp Lejeune Justice Act claims closed Aug 10,
+  2024. PACT cancer, illness and location lists match va.gov (Lebanon added;
+  Turkey and Kyrgyzstan were not on the page). The made-up "10-10EZRF"
+  registry form is gone. Thailand uses the PACT wording. OTH care has no
+  "2-year" window. SAH/SHA, burial and plot amounts are current. MST is no
+  longer called a "presumption". The fee rule matches VA's (after the
+  initial decision + fee agreement + 21-22a). National cemetery is "not
+  dishonorable". Dependents pay is no longer called DIC. SMC is not gated at
+  100%. Intent to File is offered. GSA Auctions has no veteran priority.
+  The Camp Lejeune number 1-866-606-8198 was on no VA page, so it was removed;
+  the other moved numbers are now marked as checked. Test:
+  `tests/test_code_check_2026_12_16_benefit_facts.py` (25 tests, all fail on
+  the old code). Suite: 470 OK.
+- **Bridge** (C2 C3 C10 C18 C19 C20 C24 A4): bad shapes no longer crash. A
+  blank or unknown VA status is left out, not guessed. "Receiving
+  compensation" is a rating, never "100% P&T". TDIU is not a rating number.
+  Cold War era routes. A prior denial is passed on. "Tonight" urgency adds
+  crisis help. Needs it can't map are listed, not dropped.
+- **Coordinator** (C5 C6 C7 C8 C16): a division that errors is FAILED, not
+  SKIPPED. Summaries match status. Confidence averages every division and
+  says "Partial" when one didn't finish. Every fail-closed or setup-error
+  stop writes a receipt. Missing registry or config is its own SETUP_ERROR
+  state. Receipt filenames are sanitized.
+- **Divisions** (C1 C4 C9 C11 C12 C17 C23 C25 C26): first-time claimants get
+  the claim path. Medical discharge routes. Dishonorable keeps routing,
+  with the honest "most VA benefits barred" note. The PACT Act needs a
+  service location, not just an era. Phone numbers come from one file,
+  `MODULES/_shared/contacts.py` (values unchanged; the moved ones are on the
+  B-list for checking). The WoVeN link and "VA-run" wording are fixed.
+  Travel pay matches the 30% rule. No crashes or raw errors reach a veteran.
+  CLI exit codes mean something.
+- **Local resources** (C14 C21 C22 C28): statewide and national records are
+  always included and labeled. A failed lookup is shown, not hidden.
+  `location_resolver.py` is removed (one lookup path).
+- **Crisis** (A2 C13 C33 C40): combat stories no longer hide a present
+  threat. The full crisis line wording is the same everywhere. A weapon plus
+  "not safe" is flagged. The handshake checks for crisis (additive). The
+  crisis CLI prints 988 on any failure. Refusal patterns narrowed ("Do I have
+  to file…" and "I'm rated 70%" are no longer refused).
+- **Gate** (C31): the allowlist is read from the BASE branch, so a PR can't
+  add itself. A change to `genesis.v1.json` needs a base-allowlisted login.
+  The attack was replayed on a throwaway clone: the old gate passed it, the
+  new one fails it.
+- **Tooling** (C15 C32 C34 C35 C36 C38 C41 C42):
+  - An unreadable or malformed Obsidian judgment counts as active and needs
+    proof. A cleared judgment is archived, not deleted.
+  - `classify_changes` sees governance, provenance, workflows, config and
+    MODULES, and a git error stops it.
+  - Ledger:
+    - An orphaned receipt is rebuilt on the real tail, kept and recorded.
+    - A HEAD fast-forward is recorded in `REPAIRS.jsonl`.
+    - Receipt filenames are sanitized.
+  - The branch CLI exits non-zero on deny. `DivisionInvoke.ps1` checks the
+    exit code (NOT TESTED: no PowerShell on this machine).
+  - Validators fail when there is nothing to check.
+  - `config/divisions.json` is now validated.
+  - CI requires genesis and runs the module shard validator.
+  - The Vet Center "walk-in eligible" note and the false "fallback" note
+    are replaced in 49 state shards, 3 regional shards and the generator.
+    The exact Vet Center eligibility groups are on the B-list.
+- **VAL-007** (C37): an untraced phone number is a blocking error, even
+  when the model labels its answer VERIFY_REQUIRED. Vanity numbers and
+  call/text short codes are checked. The allowlist now holds both forms of
+  combined entries like 1-877-4AID-VET; before, neither was on it.
+- **Retired** (C39, maintainer's ruling): `MODULES/INTAKE_DO_NOT_GUESS` and its
+  tests. Its rules now live in the bridge.
+- **Do-not-guess defaults** (C24): Business ownership and control, business
+  stage, and Transportation vehicle and driving now stay unknown when not
+  answered. They used to default to the answer that suits the system.
+  Blank CLI answers are left out.
+- Tests no longer leave temp files behind (53 per run before, 0 now).
+- NOTE, not changed: the receipt chain has no outside anchor (C35;
+  truncation passes `verify_chain`). `canonicalize_json` keeps
+  insertion-order keys by its stated Level-2 rule. C27, C29 and C30 are
+  notes only.
+
 ## 2026-12-15 — Military pet foster care resources
 
 - New service tag `pet_foster_care`, added under a clerk override approved by

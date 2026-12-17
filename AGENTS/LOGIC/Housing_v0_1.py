@@ -42,6 +42,14 @@ from contacts import (  # type: ignore
     get_branch_emergency as _get_branch_emergency,
 )
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # Profile
@@ -212,7 +220,7 @@ def route_housing(profile: VetHousingProfile) -> dict:
             "This includes emergency financial assistance, rapid re-housing, and confidentiality protections. "
             "Your location does not have to be disclosed. Find local SSVF: va.gov/homeless/ssvf.",
 
-            "National Domestic Violence Hotline — 1-800-799-7233 — 24/7 crisis line. "
+            f"National Domestic Violence Hotline — {_cc.NATIONAL_DV_HOTLINE} — 24/7 crisis line. "
             "Can connect to local DV shelters that accept veterans and their families. "
             "Text START to 88788.",
 
@@ -233,7 +241,7 @@ def route_housing(profile: VetHousingProfile) -> dict:
             result["next_action"] = (
                 "Call SSVF through 211 — ask specifically for DV veteran housing support. "
                 "Your location does not need to be disclosed. "
-                "National DV Hotline: 1-800-799-7233 (24/7)."
+                f"National DV Hotline: {_cc.NATIONAL_DV_HOTLINE} (24/7)."
             )
 
     # ── TRACK 4: CRIMINAL RECORD HOUSING BARRIER ─────────────────────────────
@@ -295,7 +303,7 @@ def route_housing(profile: VetHousingProfile) -> dict:
             result["secondary_options"].append(
                 "SCRA (Servicemembers Civil Relief Act) — if recently separated (within 90 days of discharge) "
                 "or on active orders, additional eviction protections may apply. "
-                "Servicemember Legal Center: 1-800-342-9647."
+                f"Military OneSource: {_cc.MILITARY_ONESOURCE}."
             )
 
     # ── VA FACILITY OBSTRUCTION ───────────────────────────────────────────────

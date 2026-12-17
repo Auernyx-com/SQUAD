@@ -218,9 +218,19 @@ function Invoke-YggReceipt {
   [System.IO.File]::WriteAllText($tmp, $envelopeJson, $utf8NoBom)
 
   try {
+    # Code check 2026-12-16, C36 (Kintsugi): this parsed with
+    # -ErrorAction SilentlyContinue and returned reason 'ok' even when the
+    # CLI crashed or denied. The exit code and the parse result now decide
+    # the reason, and the raw output is kept when it can't be parsed.
     $ledgerOut = & python $cli --input-file $tmp --write-receipt --canon-root $canonDir 2>&1
-    $ledgerResult = $ledgerOut | ConvertFrom-Json -ErrorAction SilentlyContinue
-    return [pscustomobject]@{ enabled = $true; reason = 'ok'; ledger = $ledgerResult }
+    $cliExit = $LASTEXITCODE
+    $ledgerResult = $null
+    try { $ledgerResult = ($ledgerOut | Out-String) | ConvertFrom-Json -ErrorAction Stop } catch { $ledgerResult = $null }
+    if ($null -eq $ledgerResult) {
+      return [pscustomobject]@{ enabled = $true; reason = "ledger_output_unparseable (exit $cliExit)"; ledger = $null; raw = ($ledgerOut | Out-String) }
+    }
+    $reason = if ($cliExit -eq 0) { 'ok' } else { "ledger_$($ledgerResult.decision) (exit $cliExit)" }
+    return [pscustomobject]@{ enabled = $true; reason = $reason; ledger = $ledgerResult }
   } catch {
     return [pscustomobject]@{ enabled = $true; reason = "ledger_error: $_"; ledger = $null }
   } finally {

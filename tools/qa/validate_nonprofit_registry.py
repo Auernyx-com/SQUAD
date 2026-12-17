@@ -233,8 +233,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     scope_file = _scope_path(root)
 
     if not scope_file.exists():
-        print("nonprofit registry validation: SKIP (missing scope json)")
-        return 0
+        # Code check 2026-12-16, C38: this used to "SKIP" with exit 0, so the
+        # blocked-phrase check silently disappeared. Missing scope = FAIL.
+        print("nonprofit registry validation: FAIL (missing scope json -- blocked-phrase and field checks cannot run)")
+        return 2
 
     try:
         scope = _load_json(scope_file)

@@ -36,6 +36,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import secrets
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -154,7 +156,9 @@ _EDGE_CASE_PATTERNS: list[dict[str, Any]] = [
             "Accredited attorney recommended, not standard VSO intake."
         ),
         "check": lambda i: (
-            i.get("discharge") == "medical" and
+            # C4: the bridge now sends separation_type="medical" (discharge
+            # is a character, unknown from that answer); old shape kept.
+            (i.get("separation_type") == "medical" or i.get("discharge") == "medical") and
             i.get("medical_retirement_va_dispute") is True
         ),
     },
@@ -229,6 +233,34 @@ def assert_founding_law() -> None:
         )
 
 
+def _receipts_dir() -> Path:
+    return Path(os.environ.get("SQUAD_BAT_RECEIPTS_DIR") or (REPO_ROOT / "artifacts" / "receipts" / "coordinator"))
+
+
+def _utc_stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _write_stop_receipt(kind: str, reason: str) -> str:
+    """Code check 2026-12-16, C8 ("refusals produce receipts"): no hard-stop
+    path wrote a receipt, so a FAILED_CLOSED run left no record at all.
+    Holds no veteran data -- only the kind, the reason and the time.
+    Returns a short note for the stop message; a receipt that could not be
+    written is said out loud (Kintsugi), never hidden, and never prevents
+    the stop itself."""
+    stamp = _utc_stamp()
+    try:
+        d = _receipts_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / f"COORD_{kind}_{stamp.replace(':', '-')}_{secrets.token_hex(4)}.json"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"schema": _RESULT_SCHEMA, "coordinator_status": kind,
+                       "reason": reason, "timestamp": stamp}, f, indent=2)
+        return f"receipt: {path.name}"
+    except Exception as exc:  # noqa: BLE001 -- reported, not swallowed
+        return f"RECEIPT NOT WRITTEN ({type(exc).__name__}: {exc})"
+
+
 def _fail_closed(reason: str) -> None:
     """
     Hard stop. Called ONLY for the three legitimate fail-closed triggers:
@@ -236,9 +268,21 @@ def _fail_closed(reason: str) -> None:
       2. Unknown intake schema
       3. Intake founding_law_sha256 mismatch
 
-    Nothing about the veteran ever calls this function.
+    Nothing about the veteran ever calls this function. Always writes a
+    receipt first (C8).
     """
-    raise SystemExit(f"[PATHFINDER-COORDINATOR FAIL-CLOSED] {reason}")
+    note = _write_stop_receipt("FAILED_CLOSED", reason)
+    raise SystemExit(f"[PATHFINDER-COORDINATOR FAIL-CLOSED] {reason} ({note})")
+
+
+def _setup_error(reason: str) -> None:
+    """Code check 2026-12-16, C8 (Justin's ruling): a missing division
+    registry or divisions config is a SETUP problem, not one of the three
+    fail-closed triggers (Law 1), so it gets its own state. It still stops
+    the run (nothing can route without config) and still writes a
+    receipt."""
+    note = _write_stop_receipt("SETUP_ERROR", reason)
+    raise SystemExit(f"[PATHFINDER-COORDINATOR SETUP_ERROR] {reason} ({note})")
 
 
 # ---------------------------------------------------------------------------
@@ -248,7 +292,7 @@ def _fail_closed(reason: str) -> None:
 def load_division_registry() -> dict[str, Any]:
     reg_path = REPO_ROOT / "config" / "division-registry.json"
     if not reg_path.exists():
-        _fail_closed(f"Division registry not found: {reg_path}")
+        _setup_error(f"Division registry not found: {reg_path}")
     with open(reg_path, encoding="utf-8") as f:
         return json.load(f)
 
@@ -256,7 +300,7 @@ def load_division_registry() -> dict[str, Any]:
 def load_divisions_config() -> dict[str, Any]:
     cfg_path = REPO_ROOT / "config" / "divisions.json"
     if not cfg_path.exists():
-        _fail_closed(f"Divisions config not found: {cfg_path}")
+        _setup_error(f"Divisions config not found: {cfg_path}")
     with open(cfg_path, encoding="utf-8") as f:
         return json.load(f)
 
@@ -435,13 +479,15 @@ def invoke_division(
 ) -> dict[str, Any]:
     """
     Invokes a single Division's Python entry point and returns a DivisionResult dict.
-    Falls back to SKIPPED on any error — never raises.
+    Never raises.
 
     Status values returned:
       COMPLETED   — division ran, rule matched, result produced
       NEEDS_INPUT — division ran, intake incomplete for this domain
-      FAILED      — division ran, routing exception or hard failure
-      SKIPPED     — division entry not configured or not found
+      FAILED      — division could not be loaded, or ran and threw /
+                    returned a hard failure (code check 2026-12-16, C6:
+                    a division that threw used to be reported SKIPPED)
+      SKIPPED     — division entry not configured (framework-only)
     """
     import importlib.util
 
@@ -461,16 +507,16 @@ def invoke_division(
 
     entry_path = REPO_ROOT / entry
     if not entry_path.exists():
-        return _division_skipped(
+        return _division_failed(
             division_id, domain,
-            f"Division entry not found at {entry_path}",
+            f"Division entry not found at {entry}",
             start_ms,
         )
 
     try:
         spec = importlib.util.spec_from_file_location(division_id, entry_path)
         if spec is None or spec.loader is None:
-            return _division_skipped(division_id, domain, "Could not load module spec", start_ms)
+            return _division_failed(division_id, domain, "Could not load module spec", start_ms)
 
         import sys as _sys
         mod = importlib.util.module_from_spec(spec)
@@ -478,7 +524,7 @@ def invoke_division(
         spec.loader.exec_module(mod)  # type: ignore[union-attr]
 
         if not hasattr(mod, "run"):
-            return _division_skipped(division_id, domain, "Division has no run() entrypoint", start_ms)
+            return _division_failed(division_id, domain, "Division has no run() entrypoint", start_ms)
 
         result = mod.run(intake)
         duration_ms = int(time.monotonic() * 1000) - start_ms
@@ -528,7 +574,9 @@ def invoke_division(
             "domain":             domain,
             "status":             coord_status,
             "confidence":         confidence,
-            "result_summary":     str(summary)[:500] if summary else f"{division_id} completed.",
+            # C5: a NEEDS_INPUT or FAILED division with no summary used to
+            # say "<division> completed."
+            "result_summary":     str(summary)[:500] if summary else _DEFAULT_SUMMARY[coord_status],
             "next_action":        str(next_action)[:300] if next_action else "",
             "next_actions":       next_acts,
             "immediate_contacts": immediate_contacts,  # verified phone numbers — always surfaced
@@ -540,8 +588,32 @@ def invoke_division(
 
         return result_dict
 
-    except Exception as exc:
-        return _division_skipped(division_id, domain, f"Invocation error: {exc}", start_ms)
+    except Exception as exc:  # noqa: BLE001 -- reported as FAILED, never swallowed
+        return _division_failed(division_id, domain, f"{type(exc).__name__}: {exc}", start_ms)
+
+
+_DEFAULT_SUMMARY = {
+    "COMPLETED":   "Division finished routing.",
+    "NEEDS_INPUT": "This area needs more information before it can be routed. See the questions.",
+    "FAILED":      "This area could not be routed because of an error. Its part of the answer is missing; a VSO can cover it.",
+}
+
+
+def _division_failed(
+    division_id: str, domain: str, error: str, start_ms: int
+) -> dict[str, Any]:
+    """C6: load or run errors are FAILED, with the error kept in its own
+    audit field (not in the veteran-facing summary)."""
+    return {
+        "division_id":    division_id,
+        "domain":         domain,
+        "status":         "FAILED",
+        "confidence":     0,
+        "result_summary": _DEFAULT_SUMMARY["FAILED"],
+        "error":          error[:300],
+        "next_actions":   [],
+        "duration_ms":    int(time.monotonic() * 1000) - start_ms,
+    }
 
 
 def _division_skipped(
@@ -613,8 +685,10 @@ def synthesize(
     """
     Synthesizes division results into a single coordinator output.
 
-    Confidence is calculated as the average of completed division confidences,
-    capped at 50 when edge cases are present. Always an integer 0–100.
+    Confidence is the average over EVERY division that was asked (SKIPPED
+    and FAILED count as their own low scores), capped at 50 when edge cases
+    are present. Code check 2026-12-16, C7: it used to average COMPLETED
+    divisions only, so 1 completed + 3 NEEDS_INPUT could read "High". Always an integer 0–100.
     Always accompanied by a plain-language label for veteran-facing display.
     """
     completed   = [r for r in division_results if r["status"] == "COMPLETED"]
@@ -636,10 +710,11 @@ def synthesize(
     # Edge cases cap the ceiling — unknown territory means the number can't be high.
     # Track whether the cap actually reduced the number so the label reflects reality.
     edge_case_cap_applied = False
+    unfinished = [r for r in division_results if r["status"] != "COMPLETED"]
     if not completed:
         synthesis_confidence = 0
     else:
-        raw_avg = sum(r.get("confidence", 0) for r in completed) / len(completed)
+        raw_avg = sum(r.get("confidence", 0) for r in division_results) / len(division_results)
         synthesis_confidence = round(raw_avg / 5) * 5
         if edge_cases and synthesis_confidence > 50:
             synthesis_confidence = 50
@@ -701,6 +776,14 @@ def synthesize(
             f"Low — incomplete intake"
             + (f" and {ec_count} unusual circumstance" + ("s" if ec_count != 1 else "") if ec_count else "")
             + "; VSO or human navigator review required"
+        )
+    elif unfinished:
+        # C7: never "High"/"complete" while any division did not finish.
+        n = len(unfinished)
+        confidence_label = (
+            f"Partial — {n} area" + ("s" if n != 1 else "")
+            + " not fully routed (more information needed or an error); "
+            "VSO review recommended"
         )
     elif synthesis_confidence >= 80:
         confidence_label = "High — routing based on complete intake data"
@@ -772,11 +855,15 @@ def write_receipt(result: dict[str, Any]) -> Path:
     # every test run leaves real files in the shared production path that a
     # careless `git add -A` could commit as noise. Tests set
     # SQUAD_BAT_RECEIPTS_DIR to a temp directory instead.
-    receipts_dir = Path(os.environ.get("SQUAD_BAT_RECEIPTS_DIR") or (REPO_ROOT / "artifacts" / "receipts" / "coordinator"))
+    receipts_dir = _receipts_dir()
     receipts_dir.mkdir(parents=True, exist_ok=True)
+    # Code check 2026-12-16, C16: case_id went into the filename raw ("../"
+    # would write outside the receipts folder). Only safe characters are
+    # kept; the full case_id is still inside the receipt.
+    safe_case = re.sub(r"[^A-Za-z0-9_-]", "_", str(result["case_id"]))[:64] or "UNKNOWN_CASE"
     receipt_path = (
         receipts_dir /
-        f"COORD_{result['case_id']}_{result['timestamp'].replace(':', '-')}.json"
+        f"COORD_{safe_case}_{result['timestamp'].replace(':', '-')}.json"
     )
     with open(receipt_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)

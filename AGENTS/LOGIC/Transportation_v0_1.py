@@ -38,6 +38,14 @@ if _SHARED_PATH not in sys.path:
 
 from contacts import DAV_SERVICE_LINE as _DAV_SERVICE_LINE  # type: ignore
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 @dataclass
 class VetTransportProfile:
@@ -58,11 +66,12 @@ class VetTransportProfile:
     # Rural or highly rural location
     is_rural: bool = False
 
-    # Has personal vehicle
-    has_vehicle: bool = True
+    # Has personal vehicle. None = not answered.
+    # Code check 2026-12-16, C24 (do-not-guess): both defaulted to True.
+    has_vehicle: Optional[bool] = None
 
-    # Can drive (or has driver)
-    can_drive: bool = True
+    # Can drive (or has driver). None = not answered.
+    can_drive: Optional[bool] = None
 
     # Needs adaptive vehicle or equipment
     needs_adaptive_vehicle: bool = False
@@ -120,10 +129,17 @@ def route_transportation(profile: VetTransportProfile) -> dict:
         result["primary_path"] = result["primary_path"] or "VA Beneficiary Travel — BTSSS Mileage Reimbursement"
 
         # Eligibility determination
-        eligible_travel = (
-            rating >= 30
-            or profile.has_sc_disability  # any SC disability qualifies
-        )
+        # Code check 2026-12-16, C17: "any SC disability qualifies" here
+        # contradicted this track's own note below ("generally requires a
+        # 30%+ SC disability rating or ..."). 30%+ is eligible; a lower SC
+        # rating is "check", not "eligible".
+        eligible_travel = rating >= 30
+        if not eligible_travel and profile.has_sc_disability:
+            result["flags"].append("btsss_check_recommended")
+            result["secondary_options"].append(
+                "Travel pay may still apply below 30% in some cases (see the note below) -- "
+                "ask your VA facility's Beneficiary Travel office before you count on it."
+            )
 
         if eligible_travel:
             result["secondary_options"].append(
@@ -154,7 +170,7 @@ def route_transportation(profile: VetTransportProfile) -> dict:
             )
 
         # Special mode transport
-        if not profile.can_drive or profile.needs_adaptive_vehicle:
+        if profile.can_drive is False or profile.needs_adaptive_vehicle:
             result["secondary_options"].append(
                 "VA Special Mode Transportation — for veterans who cannot use personal vehicle "
                 "due to medical condition. Covers ambulance, wheelchair van, stretcher van. "
@@ -184,7 +200,7 @@ def route_transportation(profile: VetTransportProfile) -> dict:
         result["flags"].append("adaptive_vehicle_track")
         result["primary_path"] = result["primary_path"] or "VA Adaptive Vehicle Benefits"
 
-        if rating >= 0 and profile.has_sc_disability:
+        if profile.has_sc_disability:  # C17: `rating >= 0 and` was always true
             result["secondary_options"].extend([
                 "VA Automobile Allowance — one-time grant up to $22,426 (2024 rate, adjusts annually) "
                 "for veterans with SC loss of use of hand/foot or severe visual impairment. "
@@ -252,7 +268,7 @@ def route_transportation(profile: VetTransportProfile) -> dict:
             result["secondary_options"].extend([
                 "Colorado Veterans Community Living Centers — transport included with residential care programs.",
                 "CDOT Mobility Programs — Colorado Department of Transportation has reduced-fare options "
-                "for veterans. Check cotrip.org or call 303-757-9011.",
+                f"for veterans. Check cotrip.org or call {_cc.COLORADO_CDOT_INFO}.",
                 "Western Slope specific: RFTA (Roaring Fork Transit Authority) and "
                 "Grand Valley Transit (GVT) offer reduced fares for disabled veterans. "
                 "Contact your local transit authority.",

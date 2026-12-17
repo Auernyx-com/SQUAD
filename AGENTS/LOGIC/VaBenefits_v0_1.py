@@ -7,7 +7,7 @@ Tracks:
   1. Education & Training     — GI Bill, VR&E/Ch.31, VET TEC, Yellow Ribbon
   2. Employment & Transition  — TAP, SkillBridge, Job Centers, VA Work Study
   3. Home Loans & Adaptive    — VA Home Loan, SAH/SHA grants
-  4. Financial & Pension      — VA Pension, VGLI, S-DVI life insurance
+  4. Financial & Pension      — VA Pension, VGLI (S-DVI closed 2022; VALife)
   5. Survivor & Dependent     — DIC, CHAMPVA, Fry Scholarship, Ch.35 DEA
   6. Burial & Memorial        — National Cemetery, burial allowance, headstone
 
@@ -16,6 +16,14 @@ Gate 1 (discharge) always runs first.
 
 from dataclasses import dataclass, field
 from typing import List, Optional
+
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', 'MODULES', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
 
 
 @dataclass
@@ -52,7 +60,8 @@ class VaBenefitsProfile:
     # Is a surviving spouse or dependent (for DIC, CHAMPVA, Fry)
     is_survivor_or_dependent: bool = False
 
-    # Months since separation (affects VGLI enrollment window — must enroll within 1 yr)
+    # Months since separation (affects VGLI window — apply within 1 year and 120 days;
+    # code check 2026-12-16 B1, va.gov VGLI page)
     months_since_separation: Optional[int] = None
 
     # Location
@@ -81,17 +90,28 @@ def check_qualification(discharge: str) -> dict:
             "status": "LIMITED",
             "notes": (
                 "OTH discharge limits access to many VA benefits. "
-                "GI Bill, home loan, and pension typically require honorable or general discharge. "
+                "The GI Bill normally needs an honorable discharge. For home loan, pension and "
+                "most other benefits, VA decides case by case for OTH (a character of discharge review). "
                 "Some programs remain accessible — VR&E may be available with SC disability. "
                 "Discharge upgrade worth pursuing in parallel (DRB within 15 yrs, BCMR any time)."
+            ),
+        }
+    if d in ("unknown", ""):
+        # Code check 2026-12-16, C9: unknown used to get "does not bar access".
+        return {
+            "status": "QUALIFIED",
+            "notes": (
+                "Your discharge type was not given, so Pathfinder cannot say what it opens or limits. "
+                "It is on your DD-214 (block 24). A VSO can confirm which benefits apply."
             ),
         }
     return {
         "status": "QUALIFIED",
         "notes": (
-            "Discharge type does not bar access. Eligibility determined by program-specific criteria."
+            "Honorable discharge does not bar access. Eligibility determined by program-specific criteria."
             if d != "general"
-            else "General discharge qualifies for most benefits. A small number require honorable — ask your VSO."
+            else ("A General discharge opens most VA benefits. The GI Bill is the main exception: it "
+                  "normally needs an honorable discharge (code check 2026-12-16 B5, 38 CFR 21.9520). Ask your VSO.")
         ),
     }
 
@@ -121,7 +141,17 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
             "National Veterans Legal Services Program (NVLSP) — nvlsp.org",
         ]
         result["flags"].append("dishonorable_hard_block")
-        result["next_action"] = "Contact NVLSP or a veterans law clinic before any other step."
+        # Code check 2026-12-16, C9 (Justin's ruling): honest "most VA
+        # benefits barred" stays; routing continues to non-VA help instead
+        # of "before any other step".
+        result["secondary_options"].append(
+            "State veterans programs and nonprofits (listed below) -- some do not depend on "
+            "VA discharge status; ask each one directly"
+        )
+        result["next_action"] = (
+            "Contact NVLSP or a veterans law clinic to start a discharge upgrade. "
+            "While it runs, contact the state and nonprofit resources listed -- you do not have to wait."
+        )
         result["notes"].append(qual["notes"])
         return result
 
@@ -175,6 +205,17 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
                 result["next_action"] = (
                     "Apply at va.gov/education/apply-for-education-benefits. "
                     "If you served post-9/11 even briefly, check Ch.33 eligibility — it may be available."
+                )
+            # Code check 2026-12-16, B5: both GI Bills normally need an honorable
+            # discharge (38 CFR 21.9520; va.gov Montgomery page). General qualifies
+            # for Post-9/11 mainly via the 30-day service-connected-disability route.
+            if (profile.discharge or "").lower() in ("general", "other_than_honorable"):
+                result["flags"].append("gi_bill_discharge_check")
+                result["notes"].append(
+                    "The GI Bill normally needs an honorable discharge. With a General discharge, "
+                    "Post-9/11 is possible mainly if you served 30+ continuous days after Sept 10, 2001 "
+                    "and were discharged for a service-connected disability. VA decides; ask before you "
+                    "enroll. VR&E (if you have a rating) and a discharge upgrade are other paths."
                 )
 
             result["secondary_options"].append(
@@ -264,11 +305,11 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
         # hard eligibility gate, so under-mentioning is the worse failure mode.
         if "adaptive_housing" in profile.need_branches or rating >= 30:
             result["secondary_options"].append(
-                "SAH Grant (Specially Adapted Housing) — up to $109,986 to build or modify a home "
+                "SAH Grant (Specially Adapted Housing) — up to $133,042 (FY 2027; changes yearly) to build or modify a home "
                 "for veterans with severe service-connected disability"
             )
             result["secondary_options"].append(
-                "SHA Grant (Special Home Adaptation) — up to $22,036 for less severe adaptation needs"
+                "SHA Grant (Special Home Adaptation) — up to $26,654 (FY 2027; changes yearly) for less severe adaptation needs"
             )
             result["key_forms"].append("VA Form 26-4555 (Adaptive Housing Grant Application)")
             result["flags"].append("adaptive_housing_candidate")
@@ -301,26 +342,43 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
         # Life insurance
         if "life_insurance" in profile.need_branches:
             months = profile.months_since_separation
-            if months is not None and months <= 12:
-                result["primary_path"] = result["primary_path"] or "VGLI — Veterans Group Life Insurance (enroll NOW — 1-year window)"
+            # Code check 2026-12-16, B1 + B4 (va.gov, read 2026-12-16): apply for
+            # VGLI within 1 year and 120 days of leaving; no health review within
+            # 240 days. S-DVI stopped taking new applications after Dec 31, 2022
+            # (VALife replaced it). Whole months can't place the 1y+120d edge
+            # exactly, so months 15-16 say "check the exact date" instead of
+            # claiming open or closed (data-translation corollary).
+            sdvi_note = (
+                "S-DVI no longer takes new applications (closed after December 31, 2022); "
+                "VA Life Insurance (VALife) replaced it. Ask VA whether VALife fits you."
+            )
+            if months is not None and months <= 14:
+                result["primary_path"] = result["primary_path"] or "VGLI — Veterans Group Life Insurance (apply NOW — 1 year and 120 days from separation)"
                 result["flags"].append("vgli_window_open")
                 result["notes"].append(
-                    "VGLI enrollment window is 1 year from separation. "
-                    "No medical exam required if enrolled within 240 days. "
+                    "Apply for VGLI within 1 year and 120 days of leaving the military. "
+                    "Within 240 days there is no health review. "
                     "Do not miss this window — it closes permanently."
                 )
                 result["key_forms"].append("VGLI Application — online at benefits.va.gov/insurance/vgli.asp")
-            elif months is not None and months > 12:
+            elif months is not None and months <= 16:
+                result["primary_path"] = result["primary_path"] or "VGLI — check your exact separation date today"
+                result["flags"].append("vgli_window_edge")
+                result["notes"].append(
+                    "The VGLI window is 1 year and 120 days from your separation date, so yours "
+                    "may still be open for a few more days or may have just closed. "
+                    "Check the date on your DD-214 and contact VA today."
+                )
+                result["key_forms"].append("VGLI Application — online at benefits.va.gov/insurance/vgli.asp")
+            elif months is not None and months > 16:
                 result["secondary_options"].append(
-                    "VGLI enrollment window has passed (1 year from separation). "
-                    "S-DVI (Service-Disabled Veterans Life Insurance) may still be available "
-                    "if you have a new SC disability — apply within 2 years of rating."
+                    "VGLI window has passed (1 year and 120 days from separation). " + sdvi_note
                 )
                 result["flags"].append("vgli_window_closed")
             else:
                 result["secondary_options"].append(
-                    "VGLI (Veterans Group Life Insurance) — convert from SGLI within 1 year of separation. "
-                    "S-DVI available for rated veterans within 2 years of SC disability rating."
+                    "VGLI (Veterans Group Life Insurance) — apply within 1 year and 120 days of separation "
+                    "(no health review within 240 days). " + sdvi_note
                 )
 
     # ── TRACK 5: SURVIVOR & DEPENDENT BENEFITS ────────────────────────────────
@@ -351,8 +409,10 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
         result["secondary_options"].extend([
             "National Cemetery burial — veteran and eligible dependents; no cost for burial in national cemetery",
             "Presidential Memorial Certificate — formal recognition, apply at va.gov",
-            "Burial allowance — if veteran died of SC condition or while receiving VA care: "
-            "up to $796 burial + $796 plot allowance (rates change annually)",
+            # Code check 2026-12-16, B9 (va.gov, read 2026-12-16): amounts for deaths on/after Oct 1, 2026.
+            "Burial allowance — service-connected death (on/after Sept 11, 2001): up to $2,000. "
+            "Non-service-connected: up to $1,032 burial + $1,032 plot (deaths on/after Oct 1, 2026; "
+            "amounts change every October)",
             "Headstone or marker — government-furnished, any cemetery; apply at va.gov/burials-memorials",
             "Pre-need eligibility determination — establish eligibility before it's needed; "
             "spares family the process at worst moment",
@@ -363,20 +423,21 @@ def route_va_benefits(profile: VaBenefitsProfile) -> dict:
         ])
         result["flags"].append("burial_track")
         result["next_action"] = result["next_action"] or (
-            "Call the National Cemetery Scheduling Office: 1-800-535-1117. "
+            f"Call the National Cemetery Scheduling Office: {_cc.NATIONAL_CEMETERY_SCHEDULING}. "
             "For burial allowance, file within 2 years of burial. "
             "Pre-need determination can be done now at va.gov/burials-memorials."
         )
         result["notes"].append(
-            "Discharge must be honorable or general for national cemetery burial. "
-            "OTH discharge bars national cemetery burial but not all memorial benefits."
+            # Code check 2026-12-16, B10 (va.gov): the rule is "didn't receive a dishonorable discharge".
+            "National cemetery burial needs a discharge that was not dishonorable. "
+            "With OTH or Bad Conduct, VA decides case by case: ask for a pre-need determination."
         )
 
     # ── FALLBACK ──────────────────────────────────────────────────────────────
     if not result["primary_path"]:
         result["primary_path"] = "VA Benefits Review — contact a VSO for full eligibility check"
         result["next_action"] = (
-            "Call 1-800-827-1000 or visit va.gov to connect with your VA Regional Office. "
+            f"Call {_cc.VA_MAIN_LINE} or visit va.gov to connect with your VA Regional Office. "
             "A VSO (DAV, VFW, American Legion) reviews your full picture at no cost."
         )
 

@@ -109,8 +109,14 @@ def interactive_intake() -> dict:
             payload['disability_rating'] = int(r)
 
     payload['is_rural'] = input('Do you live in a rural or remote area? (y/n): ').strip().lower() == 'y'
-    payload['has_vehicle'] = input('Do you have personal vehicle access? (y/n): ').strip().lower() == 'y'
-    payload['can_drive'] = input('Are you able to drive? (y/n): ').strip().lower() == 'y'
+    # Code check 2026-12-16, C24 (do-not-guess): blank used to become "no". Blank is now "not answered".
+    _yn = {'y': True, 'yes': True, 'n': False, 'no': False}
+    veh = _yn.get(input('Do you have personal vehicle access? (y/n): ').strip().lower())
+    drv = _yn.get(input('Are you able to drive? (y/n): ').strip().lower())
+    if veh is not None:
+        payload['has_vehicle'] = veh
+    if drv is not None:
+        payload['can_drive'] = drv
     payload['needs_adaptive_vehicle'] = input('Do you need an adaptive vehicle or equipment? (y/n): ').strip().lower() == 'y'
 
     state = input('State (e.g. CO): ').strip()
@@ -156,6 +162,11 @@ def main():
         print(json.dumps(result_to_dict(result), indent=2))
     else:
         print_result(result)
+
+    # Code check 2026-12-16, C25: always exited 0, even for NEEDS_INPUT /
+    # FAILED_CLOSED. 0 = routed, 3 = needs input, 1 = failed.
+    status = result.status
+    sys.exit(0 if status == 'OK' else 3 if status == 'NEEDS_INPUT' else 1)
 
 
 if __name__ == '__main__':

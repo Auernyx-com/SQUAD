@@ -91,7 +91,7 @@ class Val007PhoneTraceTest(unittest.TestCase):
         r = self._val007(results)
         self.assertTrue(r.passed)
 
-    def test_hallucinated_untraced_number_warns(self):
+    def test_hallucinated_untraced_number_blocks(self):
         validator = val.GuardrailValidator(GUARDRAILS_PATH)
         output = _base_output(
             confidence="HIGH",
@@ -100,7 +100,8 @@ class Val007PhoneTraceTest(unittest.TestCase):
         results = validator.validate_output(output)
         r = self._val007(results)
         self.assertFalse(r.passed)
-        self.assertEqual(r.severity, "warning")
+        # Code check 2026-12-16, C37: was "warning"; now blocking.
+        self.assertEqual(r.severity, "error")
 
     def test_number_present_in_input_module_results_passes(self):
         validator = val.GuardrailValidator(GUARDRAILS_PATH)
@@ -123,7 +124,10 @@ class Val007PhoneTraceTest(unittest.TestCase):
         r = self._val007(results)
         self.assertTrue(r.passed)
 
-    def test_untraced_number_marked_verify_required_passes(self):
+    def test_untraced_number_marked_verify_required_still_blocks(self):
+        # Code check 2026-12-16, C37: this test used to assert PASS -- the
+        # model could launder an invented number by labeling itself
+        # VERIFY_REQUIRED. Phone numbers are never LLM-generated.
         validator = val.GuardrailValidator(GUARDRAILS_PATH)
         output = _base_output(
             confidence="VERIFY_REQUIRED",
@@ -131,7 +135,23 @@ class Val007PhoneTraceTest(unittest.TestCase):
         )
         results = validator.validate_output(output)
         r = self._val007(results)
-        self.assertTrue(r.passed)
+        self.assertFalse(r.passed)
+        self.assertEqual(r.severity, "error")
+
+    def test_invented_vanity_and_short_code_block(self):
+        validator = val.GuardrailValidator(GUARDRAILS_PATH)
+        for line in ("Call 1-888-VET-HELP for help.", "Text 741999 for support."):
+            output = _base_output(confidence="HIGH", plan_extra={"next_3_actions": [line]})
+            r = self._val007(validator.validate_output(output))
+            self.assertFalse(r.passed, line)
+            self.assertEqual(r.severity, "error")
+
+    def test_verified_vanity_and_crisis_short_codes_pass(self):
+        validator = val.GuardrailValidator(GUARDRAILS_PATH)
+        output = _base_output(confidence="HIGH", plan_extra={"next_3_actions": [
+            "Call 988 and press 1, or text 838255.", "Call 1-877-4AID-VET if you may lose housing."]})
+        r = self._val007(validator.validate_output(output))
+        self.assertTrue(r.passed, r.message)
 
 
 if __name__ == "__main__":

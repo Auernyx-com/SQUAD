@@ -18,6 +18,9 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +40,8 @@ _SCOPE = {
 
 def _make_fixture(num_flagged_shards: int, num_clean_shards: int = 0) -> Path:
     root = Path(tempfile.mkdtemp(prefix="qa-registry-scan-count-"))
+    atexit.register(_shutil_tmp.rmtree, root, True)
+    # ^ code check 2026-12-16: was leaked
     module_root = root / "MODULES" / "RESOURCES_NONPROFITS"
     (module_root / "GOVERNANCE").mkdir(parents=True)
     (module_root / "GOVERNANCE" / "auernyx.nonprofit.scope.json").write_text(json.dumps(_SCOPE))

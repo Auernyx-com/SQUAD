@@ -39,11 +39,14 @@ class DischargeMappingTest(unittest.TestCase):
         self.assertEqual(bridge._map_discharge(None), "unknown")
         self.assertEqual(bridge._map_discharge(""), "unknown")
 
-    def test_medical_is_passed_through_unchanged_on_purpose(self):
-        # Deliberately NOT remapped: pf_coordinator_v1's own
-        # MEDICAL_RETIREMENT_VA_DISPUTE edge case checks discharge=="medical"
-        # directly. Remapping it here would break that check.
-        self.assertEqual(bridge._map_discharge("medical"), "medical")
+    def test_medical_is_a_separation_type_not_a_character(self):
+        # Code check 2026-12-16, C4: "medical" used to pass through and every
+        # router rejected it. The character of discharge is unknown from that
+        # answer; separation_type carries "medical" for the coordinator's
+        # MEDICAL_RETIREMENT_VA_DISPUTE check.
+        self.assertEqual(bridge._map_discharge("medical"), "unknown")
+        intake = bridge.build_coordinator_intake({"discharge": "medical"}, case_id="CASE_TEST_C4")
+        self.assertEqual(intake["separation_type"], "medical")
 
 
 class EraMappingTest(unittest.TestCase):
@@ -90,7 +93,9 @@ class DisabilityRatingMappingTest(unittest.TestCase):
     def test_exact_values(self):
         self.assertEqual(bridge._map_disability_rating("none"), 0)
         self.assertEqual(bridge._map_disability_rating("100"), 100)
-        self.assertEqual(bridge._map_disability_rating("tdiu"), 100)
+        # Code check 2026-12-16, C10: TDIU is paid at the 100% rate but the
+        # schedular rating is lower and unknown -- never claimed as 100.
+        self.assertIsNone(bridge._map_disability_rating("tdiu"))
         self.assertEqual(bridge._map_disability_rating("denied"), 0)
 
     def test_pending_is_none_not_zero(self):
@@ -146,11 +151,17 @@ class VaStatusMappingTest(unittest.TestCase):
 
     def test_receiving_comp_cross_references_disability_rating(self):
         self.assertEqual(bridge._map_va_status("receiving_comp", "30_60"), "has_rating")
-        self.assertEqual(bridge._map_va_status("receiving_comp", "100"), "100_percent_PT")
-        self.assertEqual(bridge._map_va_status("receiving_comp", "tdiu"), "100_percent_PT")
+        # Code check 2026-12-16, C10: the questionnaire never asks whether a
+        # rating is Permanent & Total, so P&T is never claimed from it.
+        self.assertEqual(bridge._map_va_status("receiving_comp", "100"), "has_rating")
+        self.assertEqual(bridge._map_va_status("receiving_comp", "tdiu"), "has_rating")
 
-    def test_missing_defaults_to_not_enrolled(self):
-        self.assertEqual(bridge._map_va_status(None, None), "not_enrolled")
+    def test_missing_is_not_guessed(self):
+        # Code check 2026-12-16, C24: blank/unknown used to become
+        # "not_enrolled" (a guess). Now None -> field left out -> Medical asks.
+        self.assertIsNone(bridge._map_va_status(None, None))
+        self.assertIsNone(bridge._map_va_status("", None))
+        self.assertIsNone(bridge._map_va_status("something_new", None))
 
 
 class RecentDenialMappingTest(unittest.TestCase):
@@ -271,13 +282,14 @@ class BuildCoordinatorIntakeEndToEndTest(unittest.TestCase):
             "location": {"state": "CO", "county": "Mesa"},
         }
         intake = bridge.build_coordinator_intake(questionnaire_intake, case_id="CASE_TEST_MED100")
-        self.assertEqual(intake["va_status"], "100_percent_PT")
-        # discharge=="medical" is intentionally outside VALID_DISCHARGE —
-        # the router should ask a clarifying question, not crash or silently
-        # misroute. This pins that documented, intentional behavior.
+        self.assertEqual(intake["va_status"], "has_rating")
+        self.assertEqual(intake["disability_rating"], 100)
+        # Code check 2026-12-16, C4: a medically retired veteran now routes
+        # (discharge character "unknown", with an honest note) instead of
+        # NEEDS_INPUT asking a question the questionnaire cannot answer.
         result = coordinator.run_coordinator(intake)
         med_result = next(r for r in result["division_results"] if r["domain"] == "MEDICAL")
-        self.assertEqual(med_result["status"], "NEEDS_INPUT")
+        self.assertEqual(med_result["status"], "COMPLETED")
 
     def test_business_only_minimal_intake_completes(self):
         questionnaire_intake = {

@@ -601,7 +601,15 @@ def _require_json_path(raw: str) -> Path:
 
 
 def run(input_path: Path, output_path: Optional[Path] = None) -> Dict[str, Any]:
-    payload = json.loads(input_path.read_text(encoding="utf-8-sig"))
+    # Code check 2026-12-16, C17: bad JSON (or an unreadable file) crashed
+    # here, before the fail-closed envelope below could be produced.
+    try:
+        payload = json.loads(input_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        payload = None
+        _load_error: Optional[Exception] = exc
+    else:
+        _load_error = None
 
     # Independent-audit finding (2026-09-08, round 6, low): schema-validation
     # failure and the contract_id/schema_version mismatch check below used to
@@ -621,6 +629,8 @@ def run(input_path: Path, output_path: Optional[Path] = None) -> Dict[str, Any]:
     # Fail closed: any unexpected authorization or processing error emits a
     # safe VERIFY_REQUIRED output.
     try:
+        if _load_error is not None:
+            raise _load_error
         _validate_contract_schema(payload)
         contract_id = payload.get("contract_id")
         schema_version = payload.get("schema_version")

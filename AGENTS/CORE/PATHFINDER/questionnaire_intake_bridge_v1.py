@@ -73,6 +73,29 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+# ---------------------------------------------------------------------------
+# Type-safe input helpers -- code check 2026-12-16, C3 + C39.
+# C3: only discharge/location had isinstance guards; a list rating, an int
+# state or a dict inside `need` crashed the bridge (TypeError /
+# AttributeError). C39 (Justin's ruling: retire INTAKE_DO_NOT_GUESS and fold
+# its rules in here): a value that is not a non-empty string is treated as
+# NOT ANSWERED -- never coerced, never guessed.
+# ---------------------------------------------------------------------------
+
+
+def _str(v: Any) -> Optional[str]:
+    if not isinstance(v, str):
+        return None
+    t = v.strip()
+    return t or None
+
+
+def _str_list(v: Any) -> List[str]:
+    if not isinstance(v, list):
+        return []
+    return [t for t in (_str(x) for x in v) if t]
+
+
 _FOUNDING_LAW_SHA256 = "dc0fcb428e24948c5471798bf3c0b77cafade1c68e1aecb39aa13eef264f2f87"
 _INTAKE_SCHEMA = "squad-bat.coordinator-intake.v1"
 
@@ -93,8 +116,13 @@ _DISCHARGE_MAP: Dict[str, str] = {
     # Administrative, non-punitive separation under 180 days — closer to
     # "general" than to any punitive category. Documented approximation.
     "entry_level": "general",
-    # Deliberately NOT remapped — see module docstring.
-    "medical": "medical",
+    # Code check 2026-12-16, C4: "medical" is a SEPARATION TYPE, not a
+    # character of discharge. Every router rejected it and asked "What type
+    # of discharge?" with no way to say "medically retired, Honorable". The
+    # character is unknown from this answer -> "unknown" (honest note in
+    # each router), and separation_type="medical" is sent alongside so the
+    # coordinator's MEDICAL_RETIREMENT_VA_DISPUTE check still sees it.
+    "medical": "unknown",
     "unknown": "unknown",
 }
 
@@ -124,16 +152,18 @@ _ERA_MAP: Dict[str, str] = {
     "gulf_war": "gulf_war",
     "vietnam": "vietnam",
     "korea": "korea",
-    # No VALID_ERA bucket fits 1975-1990 cleanly. "peacetime" is the closest
-    # available category; documented approximation, not an exact match.
-    "cold_war": "peacetime",
+    # Code check 2026-12-16, C18: this used to send "peacetime", which the
+    # Toxic Exposure router rejects ("Invalid era 'peacetime'") -- a Cold War
+    # veteran asking about toxic exposure got NEEDS_INPUT. Toxic accepts
+    # "cold_war"; the VA Benefits router now accepts it too and treats it as
+    # peacetime service for its own (pension) logic.
+    "cold_war": "cold_war",
     # No VALID_ERA bucket at all for WWII specifically.
 }
 
 
 def _map_era(raw_list: Any) -> str:
-    if not isinstance(raw_list, list):
-        return "unknown"
+    raw_list = _str_list(raw_list)
     for candidate in _ERA_PRIORITY:
         if candidate in raw_list:
             return _ERA_MAP[candidate]
@@ -141,7 +171,7 @@ def _map_era(raw_list: Any) -> str:
 
 
 def _era_includes_transitioning(raw_list: Any) -> bool:
-    return isinstance(raw_list, list) and "transitioning" in raw_list
+    return "transitioning" in _str_list(raw_list)
 
 
 # ---------------------------------------------------------------------------
@@ -157,12 +187,17 @@ _DISABILITY_RATING_MAP: Dict[str, Optional[int]] = {
     "30_60": 30,
     "70_90": 70,
     "100": 100,
-    "tdiu": 100,  # "paid at 100% rate" per the questionnaire's own description
+    # Code check 2026-12-16, C10: TDIU used to map to 100. TDIU is PAID at
+    # the 100% rate, but the veteran's schedular rating is lower (that is
+    # what TDIU is for), so 100 overclaimed every threshold. The real rating
+    # is unknown from this answer -> None, never a guess.
+    "tdiu": None,
     "denied": 0,
 }
 
 
-def _map_disability_rating(raw: Optional[str]) -> Optional[int]:
+def _map_disability_rating(raw: Any) -> Optional[int]:
+    raw = _str(raw)
     if not raw:
         return None
     return _DISABILITY_RATING_MAP.get(raw)
@@ -184,7 +219,8 @@ _INCOME_MAP: Dict[str, Optional[int]] = {
 }
 
 
-def _map_income(raw: Optional[str]) -> Optional[int]:
+def _map_income(raw: Any) -> Optional[int]:
+    raw = _str(raw)
     if not raw:
         return None
     return _INCOME_MAP.get(raw)
@@ -209,12 +245,23 @@ _VA_HISTORY_MAP: Dict[str, str] = {
 }
 
 
-def _map_va_status(va_history_raw: Optional[str], disability_rating_raw: Optional[str]) -> str:
+def _map_va_status(va_history_raw: Any, disability_rating_raw: Any) -> Optional[str]:
+    """Returns None when the veteran did not answer (or sent an unknown
+    value). Code check 2026-12-16, C24: blank/unknown used to become
+    "not_enrolled" -- a guess that sent every non-answer down the
+    first-time-enrollment track. None means the field is left out and the
+    Medical division asks (NEEDS_INPUT) instead of assuming.
+
+    C10: "100" or "tdiu" used to become "100_percent_PT". The questionnaire
+    never asks whether a rating is Permanent & Total ("100% (or Permanent &
+    Total)" is one option), so P&T is never claimed from it; a 100% rating
+    is "has_rating" with disability_rating 100."""
+    va_history_raw = _str(va_history_raw)
     if va_history_raw == "receiving_comp":
-        return "100_percent_PT" if disability_rating_raw in ("100", "tdiu") else "has_rating"
+        return "has_rating"
     if not va_history_raw:
-        return "not_enrolled"
-    return _VA_HISTORY_MAP.get(va_history_raw, "not_enrolled")
+        return None
+    return _VA_HISTORY_MAP.get(va_history_raw)
 
 
 # recent_denial -- found missing while auditing MedDisability_v0_1.py's Track
@@ -228,8 +275,31 @@ def _map_va_status(va_history_raw: Optional[str], disability_rating_raw: Optiona
 # appeal-deadline warning at all. recent_denial is a zero-ambiguity, exact
 # match to the questionnaire's own va_history option ("denied") -- not an
 # approximation like most of the mappings in this file.
-def _is_recent_denial(va_history_raw: Optional[str]) -> bool:
-    return va_history_raw == "denied"
+def _is_recent_denial(va_history_raw: Any) -> bool:
+    return _str(va_history_raw) == "denied"
+
+
+# Code check 2026-12-16, C2: Toxic ("Enroll in VA health care first"),
+# Women Veterans ("Enroll First") and Transportation (BTSSS travel pay) all
+# read enrolled_va_healthcare, and the bridge never sent it, so ENROLLED
+# veterans were told to enroll. Only the one answer that says so exactly
+# ("Enrolled in VA healthcare -- no disability claim") sets it. Receiving
+# compensation or having a claim does not prove health-care enrollment, so
+# those stay False (not guessed True).
+def _is_enrolled_va_healthcare(va_history_raw: Any) -> bool:
+    return _str(va_history_raw) == "healthcare_only"
+
+
+# Code check 2026-12-16, C20: Business reads service_connected_disability to
+# offer SDVOSB (and Colorado CDVBE); the bridge never derived it, so a
+# 70%-rated veteran was offered VOSB only. Any answer that states a current
+# service-connected rating ("0% - 20%" is labeled "Service connection
+# established") sets it; none/pending/denied/unanswered do not.
+_SC_RATING_ANSWERS = {"0_20", "30_60", "70_90", "100", "tdiu"}
+
+
+def _has_service_connected_disability(disability_rating_raw: Any) -> bool:
+    return _str(disability_rating_raw) in _SC_RATING_ANSWERS
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +320,8 @@ _HOUSING_STATUS_MAP: Dict[str, str] = {
 }
 
 
-def _map_housing_status(raw: Optional[str]) -> str:
+def _map_housing_status(raw: Any) -> str:
+    raw = _str(raw)
     if not raw:
         return "unknown"
     return _HOUSING_STATUS_MAP.get(raw, "unknown")
@@ -280,10 +351,8 @@ _NEED_TO_DOMAIN: Dict[str, str] = {
 
 
 def _map_needs_to_domains(raw_list: Any) -> List[str]:
-    if not isinstance(raw_list, list):
-        return []
     domains: List[str] = []
-    for need in raw_list:
+    for need in _str_list(raw_list):
         domain = _NEED_TO_DOMAIN.get(need)
         if domain and domain not in domains:
             domains.append(domain)
@@ -291,7 +360,21 @@ def _map_needs_to_domains(raw_list: Any) -> List[str]:
 
 
 def _needs_flag_crisis(raw_list: Any) -> bool:
-    return isinstance(raw_list, list) and "crisis" in raw_list
+    return "crisis" in _str_list(raw_list)
+
+
+# Code check 2026-12-16, A4 (same fix as pathfinder-worker PR #29): the
+# urgency answer "I need help tonight" is labeled "Immediate -- crisis level"
+# in the questionnaire, but only need=crisis set the crisis flag. Crisis
+# handling is additive (Law 3): the veteran's chosen domains still route.
+def _urgency_flags_crisis(raw: Any) -> bool:
+    return _str(raw) == "tonight"
+
+
+def _unmapped_needs(raw_list: Any) -> List[str]:
+    """Kintsugi (folded from intake_gate, C39): need values the bridge cannot
+    route are reported, never silently dropped."""
+    return [n for n in _str_list(raw_list) if n not in _NEED_TO_DOMAIN and n != "crisis"]
 
 
 # ---------------------------------------------------------------------------
@@ -341,10 +424,8 @@ _NEED_BRANCHES_OVERLAP: Dict[str, str] = {
 
 
 def _map_need_branches(raw_list: Any) -> List[str]:
-    if not isinstance(raw_list, list):
-        return []
     branches: List[str] = []
-    for need in raw_list:
+    for need in _str_list(raw_list):
         branch = _NEED_BRANCHES_OVERLAP.get(need)
         if branch and branch not in branches:
             branches.append(branch)
@@ -363,8 +444,18 @@ def _map_need_branches(raw_list: Any) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
-def _is_survivor_or_dependent(service_status_raw: Optional[str]) -> bool:
-    return service_status_raw == "surviving_family"
+# Code check 2026-12-16, C1: a first-time veteran choosing "claims" got only
+# health-care enrollment from Medical. "claims" from a veteran with no rating
+# yet (never / contacted_only / healthcare_only) is exactly an initial
+# claim. Denied veterans are left out on purpose: their appeal track runs on
+# recent_denial instead. Rated veterans' claims route through Track 3.
+def _wants_initial_claim(need_list: Any, va_history_raw: Any) -> bool:
+    return ("claims" in _str_list(need_list)
+            and _str(va_history_raw) in ("never", "contacted_only", "healthcare_only"))
+
+
+def _is_survivor_or_dependent(service_status_raw: Any) -> bool:
+    return _str(service_status_raw) == "surviving_family"
 
 
 # ---------------------------------------------------------------------------
@@ -391,12 +482,12 @@ _URGENCY_TO_FLAT: Dict[str, str] = {
 }
 
 
-def _map_urgency_constraint(raw: Optional[str]) -> str:
-    return _URGENCY_TO_CONSTRAINT.get(raw or "", "STANDARD")
+def _map_urgency_constraint(raw: Any) -> str:
+    return _URGENCY_TO_CONSTRAINT.get(_str(raw) or "", "STANDARD")
 
 
-def _map_urgency_flat(raw: Optional[str]) -> str:
-    return _URGENCY_TO_FLAT.get(raw or "", "standard")
+def _map_urgency_flat(raw: Any) -> str:
+    return _URGENCY_TO_FLAT.get(_str(raw) or "", "standard")
 
 
 # ---------------------------------------------------------------------------
@@ -406,10 +497,11 @@ def _map_urgency_flat(raw: Optional[str]) -> str:
 _STATE_RE = re.compile(r"^[A-Za-z]{2}$")
 
 
-def _normalize_state(raw: Optional[str]) -> str:
+def _normalize_state(raw: Any) -> str:
+    raw = _str(raw)
     if not raw:
         return ""
-    v = raw.strip().upper()
+    v = raw.upper()
     return v if _STATE_RE.match(v) else ""
 
 
@@ -430,7 +522,7 @@ def build_coordinator_intake(
     case_id must already be an opaque, PII-free identifier — this function
     does not generate or validate one.
     """
-    q = questionnaire_intake or {}
+    q = questionnaire_intake if isinstance(questionnaire_intake, dict) else {}
 
     era_list = q.get("era")
     need_list = q.get("need")
@@ -443,7 +535,7 @@ def build_coordinator_intake(
     location = q.get("location") if isinstance(q.get("location"), dict) else {}
 
     domains = _map_needs_to_domains(need_list)
-    crisis_flagged = _needs_flag_crisis(need_list)
+    crisis_flagged = _needs_flag_crisis(need_list) or _urgency_flags_crisis(q.get("urgency"))
 
     # The coordinator's own schema requires domains to be non-empty
     # (minItems: 1). A veteran who only selected "crisis" still needs a
@@ -455,7 +547,7 @@ def build_coordinator_intake(
         domains = ["CRISIS" if crisis_flagged else "UNKNOWN"]
 
     state = _normalize_state(location.get("state"))
-    county = str(location.get("county") or "").strip()
+    county = _str(location.get("county")) or ""
 
     intake: Dict[str, Any] = {
         "schema": _INTAKE_SCHEMA,
@@ -477,14 +569,20 @@ def build_coordinator_intake(
         # Flat fields the division routers actually read directly off the
         # intake dict (confirmed by reading each router's _build_profile).
         "discharge": _map_discharge(q.get("discharge")),
+        "separation_type": "medical" if _str(q.get("discharge")) == "medical" else "",
         "era": _map_era(era_list),
         "is_transitioning": _era_includes_transitioning(era_list),
         "disability_rating": _map_disability_rating(q.get("disability_rating")),
         "housing_status": _map_housing_status(q.get("housing_status")),
         "income_monthly": _map_income(q.get("income")),
-        "va_status": _map_va_status(q.get("va_history"), q.get("disability_rating")),
         "recent_denial": _is_recent_denial(q.get("va_history")),
-        "service_status": q.get("service_status") or "not_sure",
+        # C19: Toxic reads was_previously_denied (its "your denial may not be
+        # final -- refile under the PACT Act" note); the bridge only sent
+        # recent_denial / has_denied_claim. Same exact-match signal.
+        "was_previously_denied": _is_recent_denial(q.get("va_history")),
+        "enrolled_va_healthcare": _is_enrolled_va_healthcare(q.get("va_history")),
+        "service_connected_disability": _has_service_connected_disability(q.get("disability_rating")),
+        "service_status": _str(q.get("service_status")) or "not_sure",
         # Also set at the top level for the coordinator's own inline
         # confidence/edge-case checks, which read state/county/urgency
         # directly off the intake, not nested under constraints.
@@ -504,11 +602,12 @@ def build_coordinator_intake(
         # own real, already-built VA_FACILITY_OBSTRUCTION edge case or Track 10
         # legal routing through the real intake flow -- the field just never
         # reached them.
-        "va_facility_issues": q.get("va_facility_issues") or "",
+        "va_facility_issues": _str(q.get("va_facility_issues")) or "",
         # need_branches / is_survivor_or_dependent -- see the module-level
         # comments above _map_need_branches and _is_survivor_or_dependent
         # for why these exist and exactly what they do and don't unlock.
-        "need_branches": _map_need_branches(need_list),
+        "need_branches": _map_need_branches(need_list)
+        + (["initial_claim"] if _wants_initial_claim(need_list, q.get("va_history")) else []),
         "is_survivor_or_dependent": _is_survivor_or_dependent(q.get("service_status")),
         # Independent-audit finding (2026-09-06), round 2: this bridge never
         # set `legal_needs` at all (confirmed: zero references anywhere in
@@ -529,5 +628,16 @@ def build_coordinator_intake(
         # invented.
         "has_denied_claim": _is_recent_denial(q.get("va_history")),
     }
+
+    # C24: va_status is left OUT (not guessed) when the veteran did not
+    # answer; the Medical division then asks instead of assuming.
+    va_status = _map_va_status(q.get("va_history"), q.get("disability_rating"))
+    if va_status:
+        intake["va_status"] = va_status
+
+    # Kintsugi: anything the bridge could not route is reported, not dropped.
+    unmapped = _unmapped_needs(need_list)
+    if unmapped:
+        intake["bridge_unmapped_needs"] = unmapped
 
     return intake

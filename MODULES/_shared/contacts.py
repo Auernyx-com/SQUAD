@@ -58,10 +58,30 @@ CONGRESSIONAL_NOTE   = (
 
 DAV_SERVICE_LINE           = "1-800-741-4990"   # Disabled American Veterans
 COHEN_VETERANS_NETWORK     = "1-855-204-5784"   # Mental health + legal navigation
-SERVICEMEMBER_LEGAL_CENTER = "1-800-342-9647"   # Free legal help (also Military OneSource)
+# Code check 2026-12-16, C12: this number was labeled "Servicemember Legal
+# Center" in some places and "Military OneSource" in others (Legal_v0_1.py,
+# Housing_v0_1.py). One number, one label: Military OneSource. Which org the
+# number reaches: Military OneSource, confirmed 2026-12-16 (B16).
+MILITARY_ONESOURCE         = "1-800-342-9647"
+SERVICEMEMBER_LEGAL_CENTER = MILITARY_ONESOURCE   # deprecated name, kept so old imports still work
 NVLSP_NOTE                 = "nvlsp.org"         # National Veterans Legal Services Program — no single verified direct line
 SAFE_HELPLINE              = "1-800-773-7927"   # DoD confidential MST/sexual assault support (24/7)
 HUD_HOUSING_COUNSELORS     = "1-800-569-4287"   # HUD-approved counselors — foreclosure, tenant rights
+
+# ---------------------------------------------------------------------------
+# Code check 2026-12-16, C12: numbers that were hardcoded inside division
+# logic/routers/CLIs (despite the one-source rule above) moved here.
+# B16 (2026-12-16): each one checked against its official site. The old
+# Camp Lejeune "helpline" 1-866-606-8198 was on no VA page and no search
+# result, so it was REMOVED (never surface an unverified number); the
+# Family Member Program number below replaced it.
+# ---------------------------------------------------------------------------
+NATIONAL_DV_HOTLINE          = "1-800-799-7233"   # thehotline.org (checked 2026-12-16)
+VA_HEALTH_ENROLLMENT         = "1-877-222-8387"   # va.gov how-to-apply + publichealth.va.gov Camp Lejeune (checked 2026-12-16)
+VA_CAMP_LEJEUNE_FAMILY_PROGRAM = "1-866-372-1144" # publichealth.va.gov Camp Lejeune page, "Family Member Program" (checked 2026-12-16)
+NATIONAL_CEMETERY_SCHEDULING = "1-800-535-1117"   # va.gov schedule-a-burial (checked 2026-12-16)
+WOMEN_VETERANS_CALL_CENTER   = "1-855-829-6636"   # womenshealth.va.gov (checked 2026-12-16)
+COLORADO_CDOT_INFO           = "303-757-9011"     # codot.gov contact page, "Headquarters Office" (checked 2026-12-16)
 
 # ---------------------------------------------------------------------------
 # Branch-specific emergency resources

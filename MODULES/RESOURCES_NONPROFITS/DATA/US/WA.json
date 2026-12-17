@@ -67,7 +67,7 @@
         "mst_counseling", "resource_referral", "family_support"
       ],
       "va_visibility": "high",
-      "notes": "Multiple Vet Centers across WA. No VA enrollment required. Walk-in eligible. Use va.gov/find-locations to find the nearest one.",
+      "notes": "Multiple Vet Centers across WA. VA health care enrollment is not required. Vet Centers serve many veterans and service members, but not everyone — call to ask whether you can be seen. Use va.gov/find-locations to find the nearest one.",
       "phones": [],
       "urls": ["https://www.va.gov/find-locations"],
       "source_hints": ["va.gov vet center locator — Washington State"]

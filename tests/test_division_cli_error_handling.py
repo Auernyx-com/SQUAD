@@ -17,6 +17,9 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +48,7 @@ class DivisionCliMalformedJsonFileTest(unittest.TestCase):
         bad_json = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
         bad_json.write("{ this is not valid json")
         bad_json.close()
+        self.addCleanup(_os_tmp.remove, bad_json.name)
 
         for module_dir, filename in DIVISION_CLIS:
             with self.subTest(cli=filename):
@@ -58,7 +62,9 @@ class DivisionCliMalformedJsonFileTest(unittest.TestCase):
 
 class DivisionCliMissingFileTest(unittest.TestCase):
     def test_missing_file_exits_cleanly_no_traceback(self):
-        missing_path = str(Path(tempfile.mkdtemp()) / "does_not_exist.json")
+        _missing_dir = tempfile.mkdtemp()
+        self.addCleanup(_shutil_tmp.rmtree, _missing_dir, True)
+        missing_path = str(Path(_missing_dir) / "does_not_exist.json")
 
         for module_dir, filename in DIVISION_CLIS:
             with self.subTest(cli=filename):

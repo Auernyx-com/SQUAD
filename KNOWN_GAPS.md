@@ -53,7 +53,14 @@ gap (adding verified data to a shard) actually take effect once it happens.
 
 ## Technical gaps
 
-**Only 2 of 8 division routers use `MODULES/_shared/contacts.py`.**
+**RESOLVED 2026-12-16 (code check C12):** every LOGIC file, router and
+division CLI now takes national numbers from `MODULES/_shared/contacts.py`
+(42 hardcoded copies replaced; values unchanged). The numbers moved into
+contacts.py in that pass are on the B-list for an official-source check.
+The 988 / 838255 crisis short codes stay inline on purpose. Original entry
+below.
+
+**(Original) Only 2 of 8 division routers use `MODULES/_shared/contacts.py`.**
 Found via independent audit (2026-09-08): `contacts.py`'s own documented
 policy is "When a number changes, fix it here only. One edit, all
 divisions update" — but only `Housing_v0_1.py` and `Legal_v0_1.py`
@@ -141,7 +148,16 @@ pathfinder-worker: `parseAccessJWT` no longer exists in either codebase.
 Left here, corrected, rather than deleted outright, so anyone who searched
 for this specific gap by name still finds it and its resolution.
 
-**`MODULES/INTAKE_DO_NOT_GUESS` is built and tested but not wired into the
+**RESOLVED 2026-12-16 (code check C39, Justin's ruling): `MODULES/INTAKE_DO_NOT_GUESS`
+retired.** It had no callers, its vocabulary did not match the questionnaire,
+it defaulted missing urgency to "low", dropped needs past 2, and had no
+crisis passthrough. Its do-not-guess rules now live in
+`questionnaire_intake_bridge_v1.py` (blank/unknown answers are left out, not
+guessed; unmapped needs are reported in `bridge_unmapped_needs`; urgency
+"tonight" adds crisis). The module and `tests/test_intake_gate.py` were
+removed in that PR; they remain in git history. Original entry below.
+
+**(Original) `MODULES/INTAKE_DO_NOT_GUESS` is built and tested but not wired into the
 live coordinator path.**
 Found via independent audit (2026-09-07): the module (a gate meant to
 "force missing basics" before routing proceeds) has its own working
@@ -210,6 +226,14 @@ inconsistent between the two finding types and should be unified.
 
 ## Design gaps
 
+**The receipt ledger has no outside anchor (code check C35, 2026-12-16).**
+`tools/ygg/ledger_v1.py` chains every receipt to the one before. But
+deleting the newest INDEX rows and resetting HEAD still passes
+`verify_chain` (confirmed by run: 3 entries cut to 1 gives ok=True), and so
+does deleting the whole ledger. Catching truncation needs an outside anchor,
+for example the HEAD hash committed to git or posted somewhere else. That is
+a design decision, not made yet.
+
 **Congressional rep routing uses house.gov lookup — by design.**
 Rep names are never hardcoded. This is correct and intentional, not a gap.
 Noted here because reviewers sometimes flag it as missing data.
@@ -222,6 +246,12 @@ can still produce a fabricated number. The VERIFY_BEFORE_PRODUCTION discipline i
 the resource shards is the defense layer — if a number isn't in the shard, the
 model is being asked to produce it from training data, which is unverified.
 This is the most significant safety gap in the current architecture.
+Update 2026-12-16 (code check A6/C37): there is now a technical check on both
+sides. pathfinder-worker removes any phone number in an AI answer that is not
+on its verified list, and says so above the answer. The Python validator's
+VAL-007 is a blocking error for an untraced number, including vanity numbers
+and short codes, even when the model labels its answer VERIFY_REQUIRED. The gap
+that is left: a verified number used for the wrong purpose is not caught.
 
 **Feedback loop is manual.**
 When a veteran submits feedback flagging wrong or missing information, it goes to

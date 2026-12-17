@@ -68,6 +68,34 @@ def _contains_any(haystack: str, needles: List[str]) -> bool:
     return any(_normalize_apostrophes(n) in h for n in needles)
 
 
+_COMBAT_NARRATIVE_MARKERS = [
+    "had to shoot", "had to kill", "had to fire",
+    "the enemy", "ambush", "firefight", "convoy",
+    "in combat", "during combat", "deployment", "deployed",
+]
+
+# Must match PRESENT_INTENT_MARKERS in pathfinder-worker/worker.js.
+_PRESENT_INTENT_MARKERS = [
+    "going to", "gonna", "about to", "ready to", "planning to", "plan to",
+    "want to kill", "want to shoot", "want to hurt",
+    "tonight", "right now", "loaded",
+]
+
+# Must match UNSAFE_PHRASES in pathfinder-worker/worker.js (C33).
+_UNSAFE_PHRASES = ["not safe", "unsafe", "can't keep myself safe", "cant keep myself safe",
+                   "don't feel safe", "dont feel safe"]
+
+# Code check 2026-12-16, C13: this module gave only the general 988 line,
+# not the Veterans Crisis Line the worker and the coordinator give. Same
+# wording as pf_coordinator_v1._CRISIS_RESOURCES -- change both together.
+CRISIS_RESOURCES: List[Dict[str, str]] = [
+    {"label": "Emergency", "detail": "If you're in immediate danger, call 911 now."},
+    {"label": "988 Suicide & Crisis Lifeline", "detail": "Call or text 988, press 1 for veterans."},
+    {"label": "Veterans Crisis Line", "detail": "Text 838255."},
+    {"label": "Crisis Chat", "detail": "veteranscrisisline.net/get-help-now/chat"},
+]
+
+
 def _detect_crisis(text: str, signals: Dict[str, bool]) -> Optional[str]:
     # Conservative trigger: only fire CRISIS for clear self-harm / suicide
     # intent or immediate danger. Otherwise, ask questions.
@@ -189,15 +217,26 @@ def _detect_crisis(text: str, signals: Dict[str, bool]) -> Optional[str]:
             # genuine intent regardless of combat wording elsewhere in the
             # same text -- it runs first and returns before this branch is
             # ever reached.
-            if not _contains_any(
-                text,
-                [
-                    "had to shoot", "had to kill", "had to fire",
-                    "the enemy", "ambush", "firefight", "convoy",
-                    "in combat", "during combat", "deployment", "deployed",
-                ],
-            ):
+            #
+            # Code check 2026-12-16, A2 (high, safety -- same fix as
+            # pathfinder-worker PR #29): the combat words used to veto the
+            # trigger OUTRIGHT, so "since my deployment I keep my rifle
+            # loaded and I'm going to kill someone" was NOT flagged. The
+            # veto now only applies when there is NO present/future intent
+            # marker. Past-tense combat stories still don't trigger; "going
+            # to", "tonight", "loaded", etc. always win. A false positive
+            # costs little (crisis help is additive); a false negative can
+            # cost a life.
+            combat_story = _contains_any(text, _COMBAT_NARRATIVE_MARKERS)
+            if not combat_story or _contains_any(text, _PRESENT_INTENT_MARKERS):
                 return "Text indicates potential immediate violence risk."
+
+    # Code check 2026-12-16, C33: "I am not safe tonight and I have my gun
+    # out" has a weapon but no violence word, so it was not flagged. A
+    # weapon plus the person saying they are not safe is a crisis.
+    if _contains_any(text, ["i have a gun", "i have a weapon", "gun", "weapon", "rifle", "pistol", "firearm"]) \
+            and _contains_any(text, _UNSAFE_PHRASES):
+        return "Text indicates potential immediate danger."
 
     return None
 
@@ -213,16 +252,7 @@ def crisis_redirect(payload: Dict[str, Any]) -> CrisisResult:
 
     if reason is not None:
         # Provide widely applicable crisis resources; avoid jurisdiction assumptions beyond being explicit.
-        resources = [
-            {
-                "label": "Emergency services",
-                "detail": "If you’re in immediate danger, call your local emergency number now.",
-            },
-            {
-                "label": "U.S. Suicide & Crisis Lifeline",
-                "detail": "If you’re in the U.S., call or text 988 (or chat at 988lifeline.org).",
-            },
-        ]
+        resources = [dict(r) for r in CRISIS_RESOURCES]
         questions = [
             "Are you in immediate danger right now?",
             "Are you alone, or is someone with you who can help you get to safety?",

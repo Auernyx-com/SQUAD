@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       is_allowed: ${{ steps.check-allowlist.outputs.is_allowed }}
+      authorized_by: ${{ steps.check-allowlist.outputs.authorized_by }}
       record_commit_sha: ${{ steps.record-commit.outputs.record_commit_sha }}
     steps:
       - name: Checkout repository
@@ -75,15 +76,21 @@ jobs:
         id: check-allowlist
         run: |
           python3 - <<'PYEOF'
-          import json, os, sys
+          import json, os, subprocess, sys
 
           actor = os.environ["ACTOR"]
           allowlist_path = "governance/alteration-program/authorization/allowlist.json"
+          # Code check 2026-12-16, C31: read the allowlist from the BASE
+          # branch, never from the PR's own checkout -- a PR that adds its
+          # author to allowlist.json must not authorize itself.
           try:
-              with open(allowlist_path, encoding="utf-8") as f:
-                  data = json.load(f)
+              raw = subprocess.run(
+                  ["git", "show", f"origin/{os.environ['BASE_REF']}:{allowlist_path}"],
+                  check=True, capture_output=True, text=True,
+              ).stdout
+              data = json.loads(raw)
           except Exception as e:
-              print(f"WARNING: could not read allowlist: {e}", file=sys.stderr)
+              print(f"WARNING: could not read the base-branch allowlist: {e}", file=sys.stderr)
               data = {}
 
           logins = data.get("authorizedLogins", [])
@@ -129,6 +136,7 @@ jobs:
           PYEOF
         env:
           ACTOR:                  ${{ github.actor }}
+          BASE_REF:               ${{ github.base_ref }}
           ASSIGNEES_JSON:         ${{ toJson(github.event.pull_request.assignees) }}
           REVIEWERS_JSON:         ${{ toJson(github.event.pull_request.requested_reviewers) }}
           APPROVED_REVIEWERS_JSON: ${{ steps.fetch-reviews.outputs.approved_reviewers }}
@@ -306,6 +314,9 @@ jobs:
         env:
           SQUAD_BASE_REF: ${{ github.event.pull_request.base.sha || 'main' }}
           SQUAD_RECORD_COMMIT_SHA: ${{ needs.auto-authorize.outputs.record_commit_sha }}
+          # C31: who (from the BASE allowlist) authorized this run; required
+          # for any change to SYSTEM/META/PROVENANCE/genesis.v1.json.
+          SQUAD_GENESIS_AUTHORIZED_BY: ${{ needs.auto-authorize.outputs.authorized_by }}
         run: python3 tools/ci_gate.py
 
       # ── Same HEAD-mismatch self-heal Mk2's gate uses ────────────────────────

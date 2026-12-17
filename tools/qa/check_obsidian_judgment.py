@@ -34,8 +34,11 @@ def main() -> int:
     # Import module core directly via file path, without packaging.
     src = root / "MODULES" / "OBSIDIAN_JUDGMENT" / "src"
     if not src.is_dir():
-        print(json.dumps({"ok": True, "skipped": True, "reason": "module_missing"}, indent=2))
-        return 0
+        # Code check 2026-12-16, C38: a missing governance module used to
+        # report ok:true. The tamper check cannot run without it -- fail.
+        print(json.dumps({"ok": False, "code": "module_missing",
+                          "reason": "MODULES/OBSIDIAN_JUDGMENT/src not found; provenance cannot be checked"}, indent=2))
+        return 2
 
     import sys
 

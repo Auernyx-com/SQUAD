@@ -141,7 +141,8 @@ def build_state_shard(state_code):
     state_name   = STATE_NAMES[state_code]
     vamcs        = STATE_VAMC.get(state_code, [])
     vso_name, vso_url = STATE_VSO.get(state_code, (f"{state_name} Veterans Affairs", ""))
-    vamc_cities  = ", ".join(set(city for _, city in vamcs)) if vamcs else "statewide"
+    # C42: set() changed the order on every run; keep first-seen order.
+    vamc_cities  = ", ".join(dict.fromkeys(city for _, city in vamcs)) if vamcs else "statewide"
 
     providers = []
 
@@ -196,7 +197,9 @@ def build_state_shard(state_code):
             "mst_counseling", "resource_referral", "family_support"
         ],
         "va_visibility": "high",
-        "notes": "VA-affiliated Vet Centers. No VA enrollment required — walk-in eligible. Find all locations at va.gov/find-locations (filter: Vet Center).",
+        # Code check 2026-12-16, C42 + B14: said Vet Centers were open to walk-ins for all (a blocked word,
+        # and Vet Centers are not open to every veteran). Exact groups: B-list.
+        "notes": "VA-affiliated Vet Centers. Vet Centers serve many veterans and service members, but not everyone — call to ask whether you can be seen. VA health care enrollment is not required. Find all locations at va.gov/find-locations (filter: Vet Center).",
         "phones": [],
         "urls": ["https://www.va.gov/find-locations"],
         "source_hints": ["va.gov vet center locator"]
@@ -209,7 +212,7 @@ def build_state_shard(state_code):
         "region_label": f"{state_name} — Statewide",
         "notes": (
             f"Statewide {state_name} shard. Regional shards take precedence for local queries — "
-            f"this file is the fallback when no regional shard exists for a county. "
+            f"its statewide records are included for every county in the state, alongside any regional shard for that county. "
             f"Primary VA facility/facilities: {', '.join(name for name, _ in vamcs) if vamcs else 'see va.gov/find-locations'} "
             f"({vamc_cities}). State VSO: {vso_name}. "
             f"All phone numbers marked VERIFY_BEFORE_PRODUCTION — national VA lines are always valid. "
@@ -230,7 +233,7 @@ def main():
             skipped.append(state_code)
             continue
         shard = build_state_shard(state_code)
-        with open(out_path, 'w') as f:
+        with open(out_path, 'w', encoding='utf-8') as f:  # C42: encoding was missing
             json.dump(shard, f, indent=2)
             f.write('\n')
         created.append(state_code)

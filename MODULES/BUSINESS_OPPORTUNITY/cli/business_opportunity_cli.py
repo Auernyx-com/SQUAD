@@ -91,7 +91,9 @@ def interactive_intake() -> dict:
     print('  2. Startup — recently launched')
     print('  3. Existing business — already operating')
     stage = input('Select [1-3]: ').strip()
-    payload['business_stage'] = {'1':'idea','2':'startup','3':'existing'}.get(stage,'idea')
+    # Code check 2026-12-16, C24 (do-not-guess): blank used to become 'idea' (startup track for everyone).
+    if stage in ('1', '2', '3'):
+        payload['business_stage'] = {'1':'idea','2':'startup','3':'existing'}[stage]
 
     print('\nWHAT DO YOU NEED? (enter numbers separated by spaces)')
     print('  1. Get certified (VOSB/SDVOSB)')
@@ -109,8 +111,14 @@ def interactive_intake() -> dict:
     county = input('County (optional): ').strip()
     if county: payload['county'] = county
 
-    payload['owns_51_percent'] = input('\nDo you own 51% or more of the business? (y/n, default y): ').strip().lower() != 'n'
-    payload['controls_operations'] = input('Do you control day-to-day operations? (y/n, default y): ').strip().lower() != 'n'
+    # Code check 2026-12-16, C24 (do-not-guess): blank used to mean "yes". Blank is now "not answered".
+    _yn = {'y': True, 'yes': True, 'n': False, 'no': False}
+    own = _yn.get(input('\nDo you own 51% or more of the business? (y/n, blank = not sure): ').strip().lower())
+    ctl = _yn.get(input('Do you control day-to-day operations? (y/n, blank = not sure): ').strip().lower())
+    if own is not None:
+        payload['owns_51_percent'] = own
+    if ctl is not None:
+        payload['controls_operations'] = ctl
 
     return payload
 
@@ -147,6 +155,11 @@ def main():
         print(json.dumps(result, indent=2))
     else:
         print_result(result)
+
+    # Code check 2026-12-16, C25: always exited 0, even for NEEDS_INPUT /
+    # FAILED_CLOSED. 0 = routed, 3 = needs input, 1 = failed.
+    status = result.get('status')
+    sys.exit(0 if status == 'OK' else 3 if status == 'NEEDS_INPUT' else 1)
 
 
 if __name__ == '__main__':

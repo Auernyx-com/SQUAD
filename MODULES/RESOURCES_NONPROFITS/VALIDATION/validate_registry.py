@@ -24,14 +24,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     data_root = module_root / "DATA"
     if not data_root.is_dir():
         print("nonprofit module shard files scanned: 0")
-        print("nonprofit module validation: OK (no DATA directory present)")
-        return 0
+        # Code check 2026-12-16, C38: "OK" with nothing checked hid a missing
+        # data folder. Nothing to check = FAIL, said out loud.
+        print("nonprofit module validation: FAIL (no DATA directory present)")
+        return 2
 
     shard_files = sorted(data_root.rglob("*.json"))
     if not shard_files:
         print("nonprofit module shard files scanned: 0")
-        print("nonprofit module validation: OK (no shard files present)")
-        return 0
+        print("nonprofit module validation: FAIL (no shard files present)")
+        return 2
 
     _add_src_to_syspath(module_root)
     from nonprofit_search import load_registry  # noqa: E402  # pyright: ignore[reportMissingImports]

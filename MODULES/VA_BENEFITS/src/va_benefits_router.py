@@ -25,11 +25,24 @@ if _SHARED_PATH not in sys.path:
 from VaBenefits_v0_1 import VaBenefitsProfile, route_va_benefits  # type: ignore
 from local_resources import find_local_resources, format_local_resource_line  # type: ignore
 
+# Code check 2026-12-16, C12: phone numbers come from MODULES/_shared/contacts.py only.
+import os as _os_cc
+import sys as _sys_cc
+_CC_SHARED = _os_cc.path.normpath(_os_cc.path.join(_os_cc.path.dirname(__file__), '..', '..', '_shared'))
+if _CC_SHARED not in _sys_cc.path:
+    _sys_cc.path.insert(0, _CC_SHARED)
+import contacts as _cc  # type: ignore  # noqa: E402
+
 
 REQUIRED_FIELDS = {"discharge"}
 
 VALID_DISCHARGE = {"honorable", "general", "other_than_honorable", "dishonorable", "unknown"}
-VALID_ERA = {"post_9_11", "gulf_war", "vietnam", "korea", "peacetime", "unknown"}
+# Code check 2026-12-16, C18: "cold_war" and "wwii" added so one era value
+# from the questionnaire bridge is valid in both this router and Toxic
+# Exposure (the bridge used to send "peacetime", which Toxic rejects).
+# VaBenefits_v0_1 only branches on post_9_11/unknown, so they route the same
+# as "peacetime".
+VALID_ERA = {"post_9_11", "gulf_war", "vietnam", "korea", "cold_war", "wwii", "peacetime", "unknown"}
 
 
 @dataclass(frozen=True)
@@ -174,11 +187,22 @@ def run(payload: Dict[str, Any]) -> VaBenefitsResult:
     audit: Dict[str, Any] = {
         "module": "VA_BENEFITS",
         "version": "0.1.0",
-        "input_keys": sorted(payload.keys()),
+        "input_keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
     }
 
     # Validate
-    errors = _validate(payload)
+    # Code check 2026-12-16, C25: a non-object payload ('[1]') or an empty
+    # discharge list crashed with a traceback before the try below. An
+    # unknown shape is Law 1 trigger 2 (unknown schema): it is raised inside
+    # the routing try so it closes with this division's direct contact.
+    _early_exc = None
+    errors = None
+    try:
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        errors = _validate(payload)
+    except Exception as exc:  # noqa: BLE001 -- re-raised in the routing try below
+        _early_exc = exc
     if errors:
         return VaBenefitsResult(
             status="NEEDS_INPUT",
@@ -194,6 +218,8 @@ def run(payload: Dict[str, Any]) -> VaBenefitsResult:
 
     # Route
     try:
+        if _early_exc is not None:
+            raise _early_exc
         profile = _build_profile(payload)
         routing = route_va_benefits(profile)
     except Exception as exc:
@@ -202,11 +228,13 @@ def run(payload: Dict[str, Any]) -> VaBenefitsResult:
             primary_path=None,
             secondary_options=[],
             flags=["routing_exception"],
-            next_action="Contact a VSO directly: 1-800-827-1000 or va.gov",
+            next_action=f"Call the VA benefits line: {_cc.VA_MAIN_LINE}, or ask a Veterans Service Organization (VSO) for free help.",  # C26: number was labeled as a VSO
             key_forms=[],
-            notes=[str(exc)],
+            # Code check 2026-12-16, C26: the raw exception text used to be
+            # shown to the veteran here; it stays in the audit only.
+            notes=["Pathfinder hit an internal error while routing this area. The contact above can help you directly."],
             questions=[],
-            audit={**audit, "exception": str(exc)},
+            audit={**audit, "exception": f"{type(exc).__name__}: {exc}"[:300]},
         )
 
     local = find_local_resources(

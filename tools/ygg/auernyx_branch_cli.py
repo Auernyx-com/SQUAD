@@ -299,6 +299,13 @@ def main() -> None:
             out["receipt_ledger_error"] = code
     sys.stdout.write(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
 
+    # Code check 2026-12-16, C36: this always exited 0 -- a deny, an
+    # insufficient_context or LEDGER_TAMPER_DETECTED looked like success to
+    # any caller that checks the exit code. 0 = allow/advisory,
+    # 3 = insufficient_context, 1 = deny (incl. tamper / replay).
+    decision = out.get("decision")
+    sys.exit(0 if decision in ("allow", "advisory") else 3 if decision == "insufficient_context" else 1)
+
 
 if __name__ == "__main__":
     main()

@@ -14,14 +14,19 @@ class Change:
 
 
 def _run_git(args: list[str], repo_root: Path) -> str:
+    # Code check 2026-12-16, C32: stderr was merged into stdout and errors
+    # ignored, so a git error ("not a git repository") was parsed as file
+    # changes and the tool exited 0. A git failure now stops the tool.
     completed = subprocess.run(
         ["git", *args],
         cwd=str(repo_root),
         stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        stderr=subprocess.PIPE,
         text=True,
         check=False,
     )
+    if completed.returncode != 0:
+        raise SystemExit(f"classify_changes: git {' '.join(args)} failed: {completed.stderr.strip()}")
     return completed.stdout
 
 
@@ -110,6 +115,19 @@ def _category_for_path(path: str) -> str:
             return "case_state"
         return "case_active"
 
+    # Code check 2026-12-16, C32: these all counted as "other", so a change
+    # to the allowlist, auth records, genesis, CI workflows, config or a
+    # module never raised the governed-boundary warning.
+    if (p.startswith("governance/") or p.startswith("GOVERNANCE/")
+            or p.startswith("SYSTEM/META/PROVENANCE/") or p.startswith(".github/workflows/")):
+        return "governance"
+
+    if p.startswith("config/"):
+        return "system_config"
+
+    if p.startswith("MODULES/"):
+        return "module"
+
     if p.startswith("AGENTS/SCHEMAS/"):
         return "schema"
 
@@ -145,8 +163,10 @@ def _category_for_path(path: str) -> str:
 
 def _risk_group(category: str) -> str:
     # Coarse boundary buckets used to detect "cross-category" edits.
-    if category in {"schema", "system_config", "clerk", "editor_config"}:
+    if category in {"schema", "system_config", "clerk", "editor_config", "governance"}:
         return "governed"
+    if category == "module":
+        return "agents"
     if category.startswith("case_") or category == "case_active":
         return "case"
     if category == "outputs":

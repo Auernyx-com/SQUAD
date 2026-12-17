@@ -33,6 +33,9 @@ import json
 import re
 import subprocess
 import sys
+import atexit
+import os as _os_tmp
+import shutil as _shutil_tmp
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,6 +75,7 @@ class SweepQuarantineExclusionEndToEndTest(unittest.TestCase):
 
     def _make_quarantine_fixture(self) -> Path:
         root = Path(tempfile.mkdtemp(prefix="qa-sweep-test-"))
+        self.addCleanup(_shutil_tmp.rmtree, root, True)  # code check 2026-12-16: was leaked
         quarantine = root / "SYSTEM" / "META" / "QUARANTINE"
         quarantine.mkdir(parents=True)
         (quarantine / "evidence.json").write_text("{ deliberately malformed tamper evidence, not valid json")

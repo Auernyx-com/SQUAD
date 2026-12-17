@@ -77,6 +77,9 @@ def _build_profile(payload: Dict[str, Any]) -> BusinessOpportunityProfile:
     def _list(key: str) -> List[str]:
         val = payload.get(key, [])
         return val if isinstance(val, list) else []
+    def _opt_bool(key: str) -> Optional[bool]:
+        val = payload.get(key)
+        return None if val is None else bool(val)
     def _int_or_none(key: str) -> Optional[int]:
         val = payload.get(key)
         if val is None: return None
@@ -87,11 +90,13 @@ def _build_profile(payload: Dict[str, Any]) -> BusinessOpportunityProfile:
         discharge=payload.get('discharge', 'unknown'),
         service_connected_disability=_bool('service_connected_disability'),
         disability_rating=_int_or_none('disability_rating'),
-        business_stage=payload.get('business_stage', 'idea'),
+        # C24 (do-not-guess): missing answers stay unknown (None / ""),
+        # never "idea" / True.
+        business_stage=payload.get('business_stage', '') or '',
         need_branches=_list('need_branches'),
         entity_type=payload.get('entity_type', 'none_yet'),
-        owns_51_percent=payload.get('owns_51_percent', True),
-        controls_operations=payload.get('controls_operations', True),
+        owns_51_percent=_opt_bool('owns_51_percent'),
+        controls_operations=_opt_bool('controls_operations'),
         state=str(payload.get('state', '')),
         county=str(payload.get('county', '')),
         annual_revenue=_int_or_none('annual_revenue'),
@@ -120,8 +125,22 @@ def route(payload: Dict[str, Any]) -> BusinessOpportunityResult:
             audit={'validation_errors': errors},
         )
 
-    profile = _build_profile(payload)
-    routing = route_business_opportunity(profile)
+    # Code check 2026-12-16, C23: this was the only router with no try
+    # around routing, so an exception reached the coordinator raw. Same
+    # shape as every other router now.
+    try:
+        profile = _build_profile(payload)
+        routing = route_business_opportunity(profile)
+    except Exception as exc:  # noqa: BLE001 -- reported, not swallowed
+        return BusinessOpportunityResult(
+            status='FAILED_CLOSED', primary_path=None, secondary_options=[],
+            certifications=[], flags=['routing_exception'],
+            next_action='Start at vetcert.sba.gov, or ask your local Small Business Development Center (SBDC) for free help.',
+            key_resources=['SBA VetCert: vetcert.sba.gov'],
+            notes=['Pathfinder hit an internal error while routing this area. The contact above can help you directly.'],
+            questions=[],
+            audit={'exception': f'{type(exc).__name__}: {exc}'[:300]},
+        )
 
     key_resources = list(routing.get('key_resources', []))
     local = find_local_resources(

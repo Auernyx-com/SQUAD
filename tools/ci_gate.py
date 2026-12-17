@@ -73,7 +73,9 @@ GIT_ROOT = git_root()
 PREFIX = repo_prefix(GIT_ROOT)
 
 AUTH_RECORD_DIR = f"{PREFIX}governance/alteration-program/authorization/records"
-ALLOWLIST_PATH = REPO_ROOT / "governance/alteration-program/authorization/allowlist.json"
+ALLOWLIST_REL = "governance/alteration-program/authorization/allowlist.json"
+ALLOWLIST_PATH = REPO_ROOT / ALLOWLIST_REL
+GENESIS_REL = "SYSTEM/META/PROVENANCE/genesis.v1.json"
 
 GITHUB_LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 
@@ -85,6 +87,45 @@ def fail(msg: str) -> None:
 def load_json(path):
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_allowlist(base_ref: str = "") -> dict:
+    """Code check 2026-12-16, C31 (high; Justin's ruling): the allowlist
+    was read from the PR's OWN checkout, so a PR could add its author to
+    allowlist.json and rotate genesis.v1.json in the same change and pass
+    (confirmed on a throwaway clone). With a base ref (CI), the allowlist
+    now comes from the BASE branch -- a PR can never vouch for itself.
+    Without one (local runs), the working file is used, as before."""
+    if base_ref:
+        try:
+            raw = run(["git", "-C", str(GIT_ROOT), "show", f"{base_ref}:{PREFIX}{ALLOWLIST_REL}"])
+            return json.loads(raw)
+        except SystemExit as e:
+            fail(f"could not read the allowlist from the base branch ({base_ref}): {e}")
+        except ValueError as e:
+            fail(f"could not parse the base-branch allowlist ({base_ref}): {e}")
+    if not ALLOWLIST_PATH.exists():
+        fail(f"allowlist not found at {ALLOWLIST_PATH}")
+    try:
+        return load_json(ALLOWLIST_PATH)
+    except Exception as e:
+        fail(f"could not parse allowlist {ALLOWLIST_PATH}: {e}")
+
+
+def assert_genesis_change_authorized(files, base_ref: str) -> None:
+    """C31: a PR that touches genesis.v1.json fails unless the auto-authorize
+    job (which reads the allowlist from the base branch) vouched for an
+    allowlisted human on this run (SQUAD_GENESIS_AUTHORIZED_BY, a job output
+    a PR diff cannot set). The login is re-checked against the BASE
+    allowlist here too."""
+    if f"{PREFIX}{GENESIS_REL}" not in files:
+        return
+    who = os.environ.get("SQUAD_GENESIS_AUTHORIZED_BY", "").strip()
+    if not who:
+        fail(f"this change touches {GENESIS_REL}; that needs an allowlisted human's authorization "
+             f"on this run (none was given)")
+    if who not in load_allowlist(base_ref).get("authorizedLogins", []):
+        fail(f"{GENESIS_REL} change authorized by {who!r}, who is not on the BASE-branch allowlist")
 
 
 def get_changed_files(base_ref):
@@ -112,7 +153,7 @@ def record_introducing_commit(record_path: str) -> str:
     return run(["git", "-C", str(GIT_ROOT), "log", "-1", "--format=%H", "--", record_path]).strip()
 
 
-def validate_auth_record(record_path: str) -> None:
+def validate_auth_record(record_path: str, base_ref: str = "") -> None:
     full_path = GIT_ROOT / record_path
     try:
         record = load_json(full_path)
@@ -140,16 +181,12 @@ def validate_auth_record(record_path: str) -> None:
     if not isinstance(record.get("reason"), str) or not record["reason"].strip():
         fail(f"reason must be a non-empty string in {record_path}")
 
-    if not ALLOWLIST_PATH.exists():
-        fail(f"allowlist not found at {ALLOWLIST_PATH}")
-    try:
-        allowlist = load_json(ALLOWLIST_PATH)
-    except Exception as e:
-        fail(f"could not parse allowlist {ALLOWLIST_PATH}: {e}")
+    allowlist = load_allowlist(base_ref)
 
     allowed_logins = allowlist.get("authorizedLogins", [])
     if authorized_by not in allowed_logins:
-        fail(f"authorizedBy '{authorized_by}' is not in the allowlist ({ALLOWLIST_PATH}). authorizedLogins: {allowed_logins}")
+        where = f"base-branch allowlist ({base_ref}:{ALLOWLIST_REL})" if base_ref else f"allowlist ({ALLOWLIST_PATH})"
+        fail(f"authorizedBy '{authorized_by}' is not in the {where}. authorizedLogins: {allowed_logins}")
 
     # Independent-audit finding (2026-09-07, round 8, critical): every check
     # above only validates the record's OWN fields are well-formed and
@@ -229,7 +266,9 @@ def main():
         )
 
     for record in auth_records:
-        validate_auth_record(record)
+        validate_auth_record(record, base_ref)
+
+    assert_genesis_change_authorized(files, base_ref)
 
     print("SQUAD Alteration Gate: PASS (authorization record verified; provenance verified)")
 

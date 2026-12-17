@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -89,6 +90,13 @@ class ReceiptPaths:
     def digest_index_file(self) -> Path:
         return self.ledger_dir / "digest_index.jsonl"
 
+    @property
+    def repairs_file(self) -> Path:
+        # Code check 2026-12-16, C34/C35 (Kintsugi): every automatic repair
+        # (HEAD fast-forward, orphaned receipt set aside) is recorded here
+        # instead of happening silently.
+        return self.ledger_dir / "REPAIRS.jsonl"
+
 
 def compute_agent_receipt_id(
     *,
@@ -162,6 +170,9 @@ def assert_ledger_head_consistent(
     if head in hashes:
         # Stale, not tampered -- fast-forward HEAD to the true tail.
         write_text_no_bom(paths.head_file, last_index + "\n")
+        # C35: this self-heal used to be silent.
+        append_jsonl(paths.repairs_file, {"kind": "head_fast_forward", "from": head, "to": last_index,
+                                          "ts": _utc_now_iso()})
         return last_index
 
     raise ValueError(
@@ -228,7 +239,12 @@ def build_receipt_body(
 
 def receipt_filename(*, canonical_event_id: str, agent_receipt_id: str) -> str:
     # Windows-safe: keep underscores; receipt id is hex.
-    return f"RCT_{canonical_event_id}_{agent_receipt_id}.json"
+    # Code check 2026-12-16, C35: canonical_event_id went in raw ("../"
+    # would write outside receipts/). Only safe characters are kept; ids
+    # that were already safe get the same filename as before.
+    safe_event = re.sub(r"\.{2,}", "_", re.sub(r"[^A-Za-z0-9_.-]", "_", str(canonical_event_id))).lstrip(".") or "EVENT"
+    safe_receipt = re.sub(r"[^A-Za-z0-9_-]", "_", str(agent_receipt_id))
+    return f"RCT_{safe_event}_{safe_receipt}.json"
 
 
 def append_receipt(
@@ -292,7 +308,29 @@ def append_receipt(
             raise ValueError(f"RECEIPT_FILE_CORRUPT: {receipt_file} (content does not match request)")
 
         prev_hash = str(body.get("prev_receipt_hash") or GENESIS)
+        resumed = True
+
+        # Code check 2026-12-16, C34: if this receipt was written but never
+        # reached INDEX, and ANOTHER receipt was appended since, its
+        # prev_receipt_hash no longer points at the tail. Resuming it would
+        # append it after the newer one and break the chain forever (reads
+        # as tampering when nothing was tampered). Such a receipt was never
+        # part of the chain, so it is set aside (kept, renamed, recorded)
+        # and rebuilt on top of the real tail.
+        if not any(row.get("agent_receipt_id") == receipt_id for row in index_rows):
+            tail = assert_ledger_head_consistent(paths, index_rows=index_rows) or GENESIS
+            if prev_hash != tail:
+                stamp = _utc_now_iso().replace(":", "-")
+                orphan = receipt_file.with_name(receipt_file.name + f".orphaned-{stamp}")
+                receipt_file.replace(orphan)
+                append_jsonl(paths.repairs_file, {"kind": "orphaned_receipt_rebuilt", "agent_receipt_id": receipt_id,
+                                                  "old_prev": prev_hash, "new_prev": tail,
+                                                  "kept_as": orphan.name, "ts": _utc_now_iso()})
+                resumed = False
     else:
+        resumed = False
+
+    if not resumed:
         # Not a resume -- a conflicting record under a DIFFERENT receipt_id
         # for the same event or digest is a genuine replay, not a retry.
         if _conflicting_event_id(index_rows, canonical_event_id, receipt_id):

@@ -75,6 +75,39 @@ def main() -> int:
                     f"{registry_path}: module_id={module_id} missing entrypoint: {entrypoint}"
                 )
 
+    # Code check 2026-12-16, C41: config/divisions.json and
+    # config/division-registry.json were never checked, so a typo'd
+    # division entry only showed up at runtime (as a FAILED/SKIPPED
+    # division). Every configured entry must exist inside the repo, and
+    # every configured division must be in the registry.
+    try:
+        div_cfg = load_json(repo_root / "config" / "divisions.json").get("divisions", {})
+        registry_ids = {d.get("id") for d in load_json(repo_root / "config" / "division-registry.json").get("divisions", [])
+                        if isinstance(d, dict)}
+    except Exception as exc:  # noqa: BLE001
+        failures.append(f"could not read division config/registry: {exc}")
+        div_cfg, registry_ids = {}, set()
+    if not isinstance(div_cfg, dict):
+        failures.append("config/divisions.json: 'divisions' is not an object")
+        div_cfg = {}
+    for div_id, cfg in div_cfg.items():
+        if div_id not in registry_ids:
+            failures.append(f"config/divisions.json: {div_id} is not in config/division-registry.json")
+        entry = (cfg or {}).get("entry", "") if isinstance(cfg, dict) else ""
+        if not entry:
+            continue  # framework-only division (reported SKIPPED by the coordinator, on purpose)
+        if not is_relative_repo_path(entry):
+            failures.append(f"config/divisions.json: {div_id} has invalid entry: {entry!r}")
+            continue
+        resolved = (repo_root / entry).resolve()
+        try:
+            resolved.relative_to(repo_root)
+        except Exception:  # noqa: BLE001
+            failures.append(f"config/divisions.json: {div_id} entry escapes repo: {entry}")
+            continue
+        if not resolved.exists():
+            failures.append(f"config/divisions.json: {div_id} missing entry: {entry}")
+
     if failures:
         print("module registry validation failures:")
         for f in failures:

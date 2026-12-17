@@ -59,16 +59,34 @@ def _collect_verified_national_numbers() -> List[str]:
     return numbers
 
 
-# Phone numbers only (10 digits, optional leading 1 / formatting). Deliberately
-# does not attempt vanity numbers with letters (e.g. "1-877-4AID-VET") -- those
-# are static strings already covered by the allowlist substring check below,
-# not something an LLM would plausibly hallucinate digit-for-letter.
+# Phone numbers only (10 digits, optional leading 1 / formatting).
 _PHONE_CANDIDATE_RE = re.compile(r"\b1?[-.\s]?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
+# Code check 2026-12-16, C37: vanity numbers (1-877-4AID-VET) and short
+# codes ("text 838255", "dial 988") were never checked, so an invented one
+# passed. Same patterns as pathfinder-worker's checkPhoneNumbers().
+_VANITY_PHONE_RE = re.compile(r"\b1[\s.-]\d{3}[\s.-][0-9A-Za-z]{2,4}[\s.-]?[0-9A-Za-z]{2,5}\b")
+_SHORT_CODE_RE = re.compile(r"\b(?:call|text|dial)(?:ing)?\s+(?:or\s+text\s+|or\s+call\s+)?(\d{3,6})\b(?![\s.-]?\d)", re.I)
+_VERIFIED_SHORT_CODES = {"911", "988", "838255"}
+_KEYPAD = {c: d for d, letters in {"2": "abc", "3": "def", "4": "ghi", "5": "jkl", "6": "mno",
+                                   "7": "pqrs", "8": "tuv", "9": "wxyz"}.items() for c in letters}
 
-_VERIFIED_NATIONAL_DIGITS = {
-    _normalize_phone_digits(n) for n in _collect_verified_national_numbers()
-}
-_VERIFIED_NATIONAL_DIGITS.discard("")
+
+def _vanity_digits(raw: str) -> str:
+    digits = "".join(ch if ch.isdigit() else _KEYPAD.get(ch, "") for ch in raw.lower())
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    return digits
+
+# Code check 2026-12-16, C37: each contacts.py string used to be turned
+# into ONE digit run, so "1-877-4AID-VET (1-877-424-3838)" became 16 digits
+# and neither form of that number was ever on the allowlist. Every number
+# inside a string is now pulled out on its own.
+_VERIFIED_NATIONAL_DIGITS: set = set()
+for _n in _collect_verified_national_numbers():
+    _VERIFIED_NATIONAL_DIGITS.update(_normalize_phone_digits(m.group(0)) for m in _PHONE_CANDIDATE_RE.finditer(_n))
+    _VERIFIED_NATIONAL_DIGITS.update(_vanity_digits(m.group(0)) for m in _VANITY_PHONE_RE.finditer(_n))
+    _VERIFIED_NATIONAL_DIGITS.add(_normalize_phone_digits(_n))
+_VERIFIED_NATIONAL_DIGITS = {d for d in _VERIFIED_NATIONAL_DIGITS if len(d) == 10}
 
 
 @dataclass
@@ -349,7 +367,9 @@ class GuardrailValidator:
         output_text = json.dumps(claim_source, ensure_ascii=False)
 
         found_numbers = {m.group(0) for m in _PHONE_CANDIDATE_RE.finditer(output_text)}
-        if not found_numbers:
+        vanity = {m.group(0) for m in _VANITY_PHONE_RE.finditer(output_text) if re.search(r"[A-Za-z]", m.group(0))}
+        short_codes = {m.group(1) for m in _SHORT_CODE_RE.finditer(output_text)}
+        if not found_numbers and not vanity and not short_codes:
             self._add_result("VAL-007", True, "info", "No phone-number claims to trace")
             return
 
@@ -369,23 +389,31 @@ class GuardrailValidator:
             if normalized in input_digits:
                 continue
             untraced.append(raw)
+        for raw in sorted(vanity):
+            d = _vanity_digits(raw)
+            if len(d) != 10 or d in _VERIFIED_NATIONAL_DIGITS or d in input_digits:
+                continue
+            untraced.append(raw)
+        for code in sorted(short_codes):
+            if code in _VERIFIED_SHORT_CODES or re.search(rf"\b{code}\b", input_text):
+                continue
+            untraced.append(code)
 
         if not untraced:
             self._add_result(
                 "VAL-007", True, "info",
                 "All phone-number claims trace to inputs or verified contacts"
             )
-        elif confidence == "VERIFY_REQUIRED":
-            self._add_result(
-                "VAL-007", True, "info",
-                f"{len(untraced)} phone number(s) do not trace to inputs, but "
-                f"confidence is VERIFY_REQUIRED: {', '.join(untraced)}"
-            )
         else:
+            # Code check 2026-12-16, C37 (hard stop: phone numbers are never
+            # LLM-generated): this was a "warning" (passes unless --strict),
+            # and it passed outright when the model itself set confidence
+            # VERIFY_REQUIRED -- so the model could launder an invented
+            # number by labeling it. Now always a blocking error.
             self._add_result(
-                "VAL-007", False, "warning",
+                "VAL-007", False, "error",
                 f"Phone number(s) in output do not trace to input or verified "
-                f"contacts, and confidence is not VERIFY_REQUIRED: {', '.join(untraced)}"
+                f"contacts (confidence={confidence!r} does not excuse this): {', '.join(untraced)}"
             )
 
     def _check_truth_discipline(self, output: Dict[str, Any]):
