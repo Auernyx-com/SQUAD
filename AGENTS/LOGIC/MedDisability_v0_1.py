@@ -103,7 +103,11 @@ def check_qualification(discharge: str) -> dict:
             "status": "LIMITED",
             "access": [
                 "MST-related mental health care (no discharge barrier)",
-                "Combat veteran 2-year healthcare window (if served in combat theater after 11/11/1998)",
+                # Code check 2026-12-16, B7 (va.gov OTH page): no time window. Care is
+                # listed for 100+ days of service in a combat theater (or drone crew).
+                "Mental and behavioral health care if you served 100+ days and were in a combat theater "
+                "or area of hostility (or were a drone crew member supporting combat) -- no time limit; VA decides",
+                "Emergency mental health care if you are in crisis",
                 "Vet Centers (lower barrier — open to OTH for readjustment counseling)",
                 "Discharge upgrade process (runs parallel to any claims)",
             ],
@@ -278,6 +282,10 @@ def route_med_disability(profile: VetMedProfile) -> dict:
                 if track1_ran else "Initial Disability Claim — VA Form 21-526EZ"
             )
         claim_options = [
+            # Code check 2026-12-16, B12 (va.gov): an Intent to File holds the
+            # start date; the veteran then has 1 year to complete the claim.
+            "Intent to File — holds your start date (for back pay) while you gather evidence; "
+            "you then have 1 year to complete and file the claim",
             "Free VSO assistance (DAV, VFW, American Legion — accredited claim agents)",
             "VA Regional Office in-person appointment",
             "Nexus letter from private doctor (connects condition to service)",
@@ -378,26 +386,43 @@ def route_med_disability(profile: VetMedProfile) -> dict:
             result["secondary_options"].insert(0, "TDIU — Individual Unemployability (paid at 100% rate)")
             result["key_forms"].append("VA Form 21-8940 (TDIU Application)")
             result["flags"].append("tdiu_candidate")
+            # Code check 2026-12-16, B3 (va.gov unemployability page): one SC
+            # disability at 60%+, OR 2+ with one at 40%+ and combined 70%+.
+            # Only the combined rating is known here, so at 60-69 say which
+            # route still fits instead of claiming the veteran meets it.
+            if rating >= 70:
+                tdiu_note = (
+                    "TDIU rule: one service-connected disability rated 60% or more, OR two or more "
+                    "with at least one at 40% or more and a combined rating of 70% or more. "
+                )
+            else:
+                tdiu_note = (
+                    "At a combined 60%, TDIU fits only if one condition alone is rated 60%. "
+                    "(The other route needs one at 40%+ and a combined 70%+.) "
+                )
             result["notes"].append(
-                "TDIU may apply at 60%+ single rating or 70%+ combined. "
-                "Pays at 100% rate if unemployable due to SC conditions. "
-                "File VA Form 21-8940."
+                tdiu_note
+                + "Pays at the 100% rate if you can't keep substantially gainful work because of "
+                "service-connected conditions. VA decides. File VA Form 21-8940."
             )
         elif profile.unemployable and rating >= 40:
             result["flags"].append("tdiu_possible_combined_check")
             result["notes"].append(
-                "TDIU may still apply if combined rating reaches 70%+. "
-                "Ask your VSO to evaluate your combined rating for TDIU eligibility."
+                "TDIU needs one service-connected disability at 60%+, OR two or more with one at "
+                "40%+ and a combined 70%+. If your rating rises to meet that, ask your VSO about TDIU."
             )
 
         # SMC — Special Monthly Compensation
-        if rating == 100 or profile.permanent_total:
+        # Code check 2026-12-16, B12 (va.gov SMC rates page): SMC is "based on
+        # very specific situations"; no 100% rating is required. It used to
+        # be gated at 100%/P&T.
+        if rating > 0 and (rating == 100 or profile.permanent_total or profile.caregiver_need):
             result["secondary_options"].append("SMC (Special Monthly Compensation) — if loss of use or need aid")
             result["flags"].append("smc_eval_recommended")
             result["notes"].append(
-                "At 100% or P&T, SMC levels (K through R) may apply if you have "
-                "loss of use of limbs, need regular aid and attendance, or are housebound. "
-                "Request SMC evaluation through your VSO."
+                "SMC is extra pay for very specific situations, such as loss of use of a hand, foot "
+                "or limb, blindness, being bedridden, or needing daily help with basic needs. "
+                "A 100% rating is not required. Ask your VSO for an SMC review."
             )
 
         # Aid & Attendance
@@ -421,7 +446,8 @@ def route_med_disability(profile: VetMedProfile) -> dict:
         # Dependency allowance
         if profile.has_dependents and rating >= 30:
             result["secondary_options"].append(
-                "Dependency and Indemnity Compensation (DIC) allowance — add dependents to rating"
+                # Code check 2026-12-16, B11: DIC is the SURVIVOR benefit; this was mislabeled.
+                "Added pay for dependents — add your spouse, children or dependent parents to your rating"
             )
             result["key_forms"].append("VA Form 21-686c (Add Dependents)")
             result["flags"].append("dependency_allowance_applicable")

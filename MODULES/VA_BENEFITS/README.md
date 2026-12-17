@@ -54,8 +54,8 @@ Discharge character evaluated first — same gate as Medical/Disability division
 
 ### 4. Financial & Pension
 - VA Pension: non-service-connected, wartime veterans, low income — unreimbursed medical expenses reduce countable income (many who appear ineligible actually qualify)
-- VGLI: must enroll within 1 year of separation — **this window closes permanently**
-- S-DVI: available within 2 years of new SC disability rating
+- VGLI: apply within 1 year and 120 days of separation — **this window closes permanently**
+- S-DVI: closed to new applications after December 31, 2022 (VALife replaced it)
 
 **Key form:** VA Form 21P-527EZ (Pension)
 
@@ -81,7 +81,7 @@ Discharge character evaluated first — same gate as Medical/Disability division
 
 **VR&E vs GI Bill:** Rated veterans should compare both before committing. VR&E (Ch.31) often pays more, covers more, and does not consume GI Bill entitlement. Rarely discussed by default.
 
-**VGLI window:** One year from separation. No medical exam required if enrolled within 240 days. After one year, this benefit is gone.
+**VGLI window:** 1 year and 120 days from separation. No health review if you apply within 240 days. After that window, this benefit is gone.
 
 **VA Pension:** Designed for wartime veterans with low income and no SC disability. Medical expenses dramatically reduce countable income — many vets who don't think they qualify, do.
 

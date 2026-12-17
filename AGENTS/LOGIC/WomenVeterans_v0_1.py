@@ -180,9 +180,11 @@ def route_women_veterans(profile: WomenVetProfile) -> dict:
             "Available 24/7, staffed by trained advocates.",
             "MST outpatient programs — VA has MST-specialized outpatient mental health programs "
             "at many facilities. Residential programs also exist for severe PTSD related to MST.",
-            "Disability claim for MST-related conditions — VA presumes PTSD related to MST "
-            "is service-connected without requiring corroborating in-service evidence. "
-            "Buddy statements, behavioral changes, medical records, and your own statement can suffice.",
+            # Code check 2026-12-16, B10 (va.gov MST pages): no "presumption".
+            "Disability claim for MST-related conditions — you do not need to have reported the MST "
+            "at the time. For PTSD, VA accepts indirect evidence of changes in your life or behavior "
+            "after the MST; it doesn't need to show a clear cause. Buddy statements, medical "
+            "records, and your own statement can all help.",
         ])
         result["key_resources"].extend([
             "VA MST Support — va.gov/health-care/health-needs-conditions/military-sexual-trauma",

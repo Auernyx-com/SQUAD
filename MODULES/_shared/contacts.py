@@ -61,7 +61,7 @@ COHEN_VETERANS_NETWORK     = "1-855-204-5784"   # Mental health + legal navigati
 # Code check 2026-12-16, C12: this number was labeled "Servicemember Legal
 # Center" in some places and "Military OneSource" in others (Legal_v0_1.py,
 # Housing_v0_1.py). One number, one label: Military OneSource. Which org the
-# number reaches is on the B-list to confirm against the official site.
+# number reaches: Military OneSource, confirmed 2026-12-16 (B16).
 MILITARY_ONESOURCE         = "1-800-342-9647"
 SERVICEMEMBER_LEGAL_CENTER = MILITARY_ONESOURCE   # deprecated name, kept so old imports still work
 NVLSP_NOTE                 = "nvlsp.org"         # National Veterans Legal Services Program — no single verified direct line
@@ -70,16 +70,18 @@ HUD_HOUSING_COUNSELORS     = "1-800-569-4287"   # HUD-approved counselors — fo
 
 # ---------------------------------------------------------------------------
 # Code check 2026-12-16, C12: numbers that were hardcoded inside division
-# logic/routers/CLIs (despite the one-source rule above) moved here. Values
-# are UNCHANGED from where they were found -- moving them is not
-# re-verifying them. Each is on the B-list for an official-source check.
+# logic/routers/CLIs (despite the one-source rule above) moved here.
+# B16 (2026-12-16): each one checked against its official site. The old
+# Camp Lejeune "helpline" 1-866-606-8198 was on no VA page and no search
+# result, so it was REMOVED (never surface an unverified number); the
+# Family Member Program number below replaced it.
 # ---------------------------------------------------------------------------
-NATIONAL_DV_HOTLINE          = "1-800-799-7233"   # was in Housing_v0_1.py
-VA_HEALTH_ENROLLMENT         = "1-877-222-8387"   # was in MedDisability_v0_1.py
-VA_CAMP_LEJEUNE              = "1-866-606-8198"   # was in ToxicExposure_v0_1.py (B8)
-NATIONAL_CEMETERY_SCHEDULING = "1-800-535-1117"   # was in VaBenefits_v0_1.py
-WOMEN_VETERANS_CALL_CENTER   = "1-855-829-6636"   # was in WomenVeterans_v0_1.py + router + CLI
-COLORADO_CDOT_INFO           = "303-757-9011"     # was in Transportation_v0_1.py (cotrip.org line)
+NATIONAL_DV_HOTLINE          = "1-800-799-7233"   # thehotline.org (checked 2026-12-16)
+VA_HEALTH_ENROLLMENT         = "1-877-222-8387"   # va.gov how-to-apply + publichealth.va.gov Camp Lejeune (checked 2026-12-16)
+VA_CAMP_LEJEUNE_FAMILY_PROGRAM = "1-866-372-1144" # publichealth.va.gov Camp Lejeune page, "Family Member Program" (checked 2026-12-16)
+NATIONAL_CEMETERY_SCHEDULING = "1-800-535-1117"   # va.gov schedule-a-burial (checked 2026-12-16)
+WOMEN_VETERANS_CALL_CENTER   = "1-855-829-6636"   # womenshealth.va.gov (checked 2026-12-16)
+COLORADO_CDOT_INFO           = "303-757-9011"     # codot.gov contact page, "Headquarters Office" (checked 2026-12-16)
 
 # ---------------------------------------------------------------------------
 # Branch-specific emergency resources

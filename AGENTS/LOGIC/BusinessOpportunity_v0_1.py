@@ -5,8 +5,9 @@ SQUAD BAT — Business & Opportunity Division routing engine.
 The federal government is REQUIRED by law to award a percentage of contracts
 to veteran-owned and service-disabled veteran-owned small businesses.
 Most veterans who qualify have no idea this exists or how to access it.
-GSA surplus auctions give veterans priority access to government equipment
-and property that would otherwise go to the highest bidder.
+GSA surplus auctions sell government equipment to the public, often below
+market value (code check 2026-12-16, B13: no veteran priority was found on
+any GSA source, so none is claimed).
 
 This division cuts through the red tape.
 
@@ -14,7 +15,7 @@ Tracks:
   1. Certification       — SDVOSB / VOSB (federal + VA), Colorado CDVBE (state)
   2. Federal Contracting — SAM.gov, set-asides, capability statements, eBuy
   3. SBA Programs        — loans, training, mentorship, VetCert
-  4. GSA Surplus         — auctions, excess property, priority access
+  4. GSA Surplus         — public auctions, excess property
   5. Startup Resources   — Bunker Labs, SCORE, SBDCs, veteran accelerators
   6. Colorado Specific   — PTAP, CDVBE, state set-asides
 
@@ -299,10 +300,10 @@ def route_business_opportunity(profile: BusinessOpportunityProfile) -> dict:
 
     # ── TRACK 4: GSA SURPLUS & AUCTIONS ──────────────────────────────────────
     if "surplus_access" in profile.need_branches:
-        result["primary_path"] = result["primary_path"] or "GSA Surplus & Auctions — Priority Access for Veterans"
+        result["primary_path"] = result["primary_path"] or "GSA Surplus & Auctions — public bidding on federal equipment"
         result["secondary_options"].extend([
             "GSA Auctions (gsaauctions.gov) — surplus federal property: vehicles, equipment, electronics, furniture. "
-            "Veteran-owned businesses get priority bidding status.",
+            "Open public bidding; there is no veteran priority.",
             "GSA Xcess (gsaxcess.gov) — excess federal property transferred to eligible organizations; "
             "nonprofits and government entities get first access before public auction",
             "1033 Program — DoD surplus equipment to law enforcement; note: not for general veteran use",
@@ -316,14 +317,11 @@ def route_business_opportunity(profile: BusinessOpportunityProfile) -> dict:
         result["flags"].append("gsa_surplus_track")
         result["next_action"] = result["next_action"] or (
             "Register at gsaauctions.gov — free account, takes 10 minutes. "
-            "Set up alerts for categories relevant to your business or personal use. "
-            "Bring your DD-214 documentation when registering to flag veteran status for priority access."
+            "Set up alerts for categories relevant to your business or personal use."
         )
         result["notes"].append(
-            "GSA Auctions is one of the most underutilized veteran benefits in existence. "
-            "The federal government regularly disposes of functional equipment at a fraction of market cost. "
-            "Veteran-owned businesses with active SAM.gov registration get priority. "
-            "This is not common knowledge — spread it."
+            "GSA Auctions is not a veteran benefit; anyone can bid. It is still worth knowing: "
+            "the federal government regularly sells working equipment at a fraction of market cost."
         )
 
     # ── TRACK 5: STARTUP RESOURCES ───────────────────────────────────────────

@@ -8,6 +8,26 @@ intake_gate tests went with the module). Nothing is live until the worker
 calls the Python side; this ships in one release with pathfinder-worker
 #29 and wyerd-squad #23.
 
+- **Benefit facts** (B1-B13, B16; checked against official pages on
+  2026-12-16, quotes in the master list): VGLI is 1 year and 120 days (and
+  months 15-16 say "check the exact date" instead of guessing). S-DVI closed
+  after Dec 31, 2022, so it is never offered as open. Korea DMZ Agent Orange
+  needs DMZ service 1967-1971: the Korean War era alone gets a pointer, and a
+  named Korea location now starts the track at any era. TDIU states the full
+  rule (60% single, or 40% + combined 70%). A General discharge is told the GI
+  Bill normally needs Honorable. Camp Lejeune Justice Act claims closed Aug 10,
+  2024. PACT cancer, illness and location lists match va.gov (Lebanon added;
+  Turkey and Kyrgyzstan were not on the page). The made-up "10-10EZRF"
+  registry form is gone. Thailand uses the PACT wording. OTH care has no
+  "2-year" window. SAH/SHA, burial and plot amounts are current. MST is no
+  longer called a "presumption". The fee rule matches VA's (after the
+  initial decision + fee agreement + 21-22a). National cemetery is "not
+  dishonorable". Dependents pay is no longer called DIC. SMC is not gated at
+  100%. Intent to File is offered. GSA Auctions has no veteran priority.
+  The Camp Lejeune number 1-866-606-8198 was on no VA page, so it was removed;
+  the other moved numbers are now marked as checked. Test:
+  `tests/test_code_check_2026_12_16_benefit_facts.py` (25 tests, all fail on
+  the old code). Suite: 470 OK.
 - **Bridge** (C2 C3 C10 C18 C19 C20 C24 A4): bad shapes no longer crash. A
   blank or unknown VA status is left out, not guessed. "Receiving
   compensation" is a rating, never "100% P&T". TDIU is not a rating number.

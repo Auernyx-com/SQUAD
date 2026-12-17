@@ -33,31 +33,53 @@ import contacts as _cc  # type: ignore  # noqa: E402
 
 
 # PACT Act covered locations (burn pit / airborne hazard presumptive)
+# Code check 2026-12-16, B8: matched to the va.gov PACT page (read
+# 2026-12-16). Lebanon added; Turkey and Kyrgyzstan removed (not on the
+# page) -- veterans who name them still get the track as "relevant, not
+# confirmed" (C11), never a false "confirmed".
 PACT_ACT_LOCATIONS = {
-    # Southwest Asia theater — on or after Aug 2, 1990
+    # On or after Aug 2, 1990
     "iraq", "kuwait", "saudi_arabia", "qatar", "bahrain",
-    "uae", "united_arab_emirates", "oman", "jordan", "egypt",
-    "turkey", "djibouti", "somalia", "yemen",
-    # Afghanistan and others — on or after Sep 11, 2001
-    "afghanistan", "syria", "uzbekistan", "kyrgyzstan",
+    "uae", "united_arab_emirates", "oman", "somalia",
+    # On or after Sep 11, 2001
+    "afghanistan", "djibouti", "egypt", "jordan", "lebanon",
+    "syria", "uzbekistan", "yemen",
     # General covered areas
     "southwest_asia", "persian_gulf",
 }
 
-# PACT Act presumptive cancer types (23 categories)
+# PACT Act presumptive cancers for burn pit / Gulf War / post-9/11 service.
+# Code check 2026-12-16, B8: copied from va.gov "The PACT Act and your VA
+# benefits" (read 2026-12-16, page updated 2026-06-02). The old list was
+# labeled "23 categories", held 12 entries, and mixed in Agent Orange items.
 PACT_CANCERS = [
-    "Bladder cancer",
-    "Squamous cell carcinoma of the head or neck",
-    "Reproductive cancers (cervical, ovarian, prostate, penile, testicular, uterine, vulvar)",
-    "Squamous cell carcinoma of the esophagus",
+    "Brain cancer",
+    "Gastrointestinal cancer of any type",
+    "Glioblastoma",
+    "Head cancer of any type",
     "Kidney cancer",
+    "Lymphoma of any type",
     "Melanoma",
+    "Neck cancer of any type",
     "Pancreatic cancer",
-    "Salivary gland cancer",
-    "Small intestine cancer",
-    "Thyroid cancer",
-    "Ureter cancer",
-    "Any cancer the VA determines is as likely as not caused by service",
+    "Reproductive cancer of any type",
+    "Respiratory (breathing-related) cancer of any type",
+]
+
+# PACT Act presumptive illnesses, same page.
+PACT_ILLNESSES = [
+    "Asthma that was diagnosed after service",
+    "Chronic bronchitis",
+    "Chronic obstructive pulmonary disease (COPD)",
+    "Chronic rhinitis",
+    "Chronic sinusitis",
+    "Constrictive bronchiolitis or obliterative bronchiolitis",
+    "Emphysema",
+    "Granulomatous disease",
+    "Interstitial lung disease (ILD)",
+    "Pleuritis",
+    "Pulmonary fibrosis",
+    "Sarcoidosis",
 ]
 
 # Agent Orange presumptive conditions
@@ -261,17 +283,20 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
                 "A denial before the PACT Act is not final."
             )
             result["secondary_options"].append(
-                "PACT Act presumptive coverage applies if you served in: Iraq, Afghanistan, "
-                "Kuwait, Qatar, Djibouti, Syria, Bahrain, Saudi Arabia, UAE, Oman, Jordan, "
-                "Somalia, Turkey, or other covered Southwest Asia / post-9/11 locations. "
-                "On or after August 2, 1990 (Gulf War era) or September 11, 2001 (OEF era)."
+                # Code check 2026-12-16, B8: location list from the va.gov PACT page.
+                "PACT Act presumption of exposure applies if you served on or after August 2, 1990 in "
+                "Bahrain, Iraq, Kuwait, Oman, Qatar, Saudi Arabia, Somalia, or the United Arab Emirates, "
+                "or on or after September 11, 2001 in Afghanistan, Djibouti, Egypt, Jordan, Lebanon, "
+                "Syria, Uzbekistan, or Yemen (including the airspace above them). "
+                "If you served somewhere else nearby, ask VA or a VSO."
             )
             result["presumptive_conditions"].extend(PACT_CANCERS)
+            result["presumptive_conditions"].extend(PACT_ILLNESSES)
             result["secondary_options"].append(
-                "Respiratory conditions are now presumptive under PACT Act — "
-                "constrictive bronchiolitis, constrictive pericarditis, and other "
-                "airborne hazard-related conditions. If you have chronic breathing issues "
-                "from service, file now."
+                "Breathing-related illnesses are presumptive under the PACT Act, including asthma "
+                "diagnosed after service, chronic bronchitis, COPD, chronic sinusitis and rhinitis, "
+                "constrictive bronchiolitis, emphysema, ILD, pulmonary fibrosis and sarcoidosis. "
+                "If you have one of these, ask a VSO about filing."
             )
 
 
@@ -286,7 +311,9 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
 
         result["key_forms"].extend([
             "VA Form 21-526EZ (Disability Compensation — check 'toxic exposure' section)",
-            "VA Form 10-10EZRF (Airborne Hazards and Open Burn Pit Registry enrollment)",
+            # Code check 2026-12-16, B8: "10-10EZRF" is not a registry form. VA Form
+            # 10-10EZR is the Health Benefits Update Form for people already enrolled.
+            "Airborne Hazards and Open Burn Pit Registry — sign up online through VA (search 'Burn Pit Registry' on va.gov)",
         ])
         result["key_resources"].extend([
             "PACT Act information — va.gov/pact-act-information",
@@ -305,7 +332,17 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
         )
 
     # ── TRACK 2: AGENT ORANGE ─────────────────────────────────────────────────
-    if "agent_orange" in types or era in ("vietnam", "korea"):
+    # Code check 2026-12-16, B2: the Korea DMZ presumption is Sept 1, 1967 -
+    # Aug 31, 1971 (va.gov). era "korea" is the Korean War (1950-53), so the
+    # era alone no longer starts the Agent Orange track; it gets a pointer below.
+    locs_lower = [l.lower().strip() for l in profile.locations_served]
+    if era == "korea" and "agent_orange" not in types and "korea" not in locs_lower:
+        result["secondary_options"].append(
+            "Agent Orange: the Korea presumption covers service in or near the Korean DMZ between "
+            "September 1, 1967 and August 31, 1971 -- after the Korean War itself. If you also "
+            "served there in those years, ask a VSO about it."
+        )
+    if "agent_orange" in types or era == "vietnam" or "korea" in locs_lower:
         result["flags"].append("agent_orange_track")
         result["primary_path"] = result["primary_path"] or "Agent Orange — Presumptive Service Connection"
 
@@ -320,14 +357,15 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
             )
         if "korea" in locs or era == "korea":
             ao_routes.append(
-                "Korea: Veterans who served near the Korean DMZ between September 1, 1967 "
-                "and August 31, 1971 qualify for Agent Orange presumptive."
+                "Korea: Agent Orange presumption covers service in or near the Korean DMZ, "
+                "for any length of time, between September 1, 1967 and August 31, 1971."
             )
         if any(loc in ("thailand", "utapao", "ubon", "nakhon_phanom") for loc in locs):
             ao_routes.append(
-                "Thailand: Veterans who served at Royal Thai Air Force Bases during the Vietnam era "
-                "and had significant contact with security perimeters may qualify. "
-                "Requires specific duty assignment documentation."
+                # Code check 2026-12-16, B8: PACT wording (va.gov Agent Orange page).
+                "Thailand: Agent Orange presumption covers service on any U.S. or Royal Thai "
+                "military base in Thailand from January 9, 1962 through June 30, 1976. "
+                "The old perimeter-duty requirement no longer applies."
             )
         if "c123" in locs or "c-123" in locs:
             ao_routes.append(
@@ -367,16 +405,20 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
     # ── TRACK 3: CAMP LEJEUNE ─────────────────────────────────────────────────
     if "camp_lejeune" in types or profile.camp_lejeune or profile.is_lejeune_family_member:
         result["flags"].append("camp_lejeune_track")
-        result["primary_path"] = result["primary_path"] or "Camp Lejeune — PACT Act / Justice Act"
+        result["primary_path"] = result["primary_path"] or "Camp Lejeune — VA health care and benefits"
 
         if profile.is_lejeune_family_member:
             result["flags"].append("lejeune_family_member")
             result["secondary_options"].extend([
-                "Camp Lejeune Justice Act (2022) — family members who lived at Camp Lejeune "
-                "between August 1, 1953 and December 31, 1987 for 30+ days can file a tort claim "
-                "against the U.S. government for covered conditions. "
-                "File in U.S. District Court, Eastern District of North Carolina. "
-                "You need an attorney for this — search 'Camp Lejeune attorney' for contingency-fee counsel.",
+                # Code check 2026-12-16, B6: the Navy Camp Lejeune Justice Act claim
+                # deadline was Aug 10, 2024; the Navy no longer accepts new claims.
+                "Camp Lejeune Justice Act (Navy) claims: the filing deadline was August 10, 2024 and "
+                "the Navy no longer accepts new claims. If you already filed, you can check it in the "
+                "Navy claims portal; if it was denied or not decided after 6 months, a lawyer can "
+                "explain the federal court option.",
+                f"VA Camp Lejeune Family Member Program — pays back health care costs for covered "
+                f"conditions for family members who lived there between August 1, 1953 and "
+                f"December 31, 1987. Call {_cc.VA_CAMP_LEJEUNE_FAMILY_PROGRAM}.",
                 "VA health care for family members — also available under the PACT Act "
                 "if you meet eligibility criteria.",
             ])
@@ -388,9 +430,8 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
                 f"15 qualifying conditions for VA healthcare include: "
                 f"{', '.join(LEJEUNE_CONDITIONS[:7])}, and more. "
                 "Full list at va.gov/disability/eligibility/hazardous-materials-exposure/camp-lejeune-water-contamination.",
-                "Camp Lejeune Justice Act tort claim — you may also sue the U.S. government "
-                "separately for damages. This requires an attorney and is filed in federal court. "
-                "VA benefits and tort claim are independent — you can pursue both.",
+                "Camp Lejeune Justice Act (Navy) claims closed August 10, 2024; no new claims are "
+                "accepted. VA health care and disability benefits are separate and still open.",
                 "Disability claim — service connection for Camp Lejeune-related conditions "
                 "is available through the standard VA disability process. "
                 "File VA Form 21-526EZ, note Camp Lejeune water contamination.",
@@ -405,11 +446,15 @@ def route_toxic_exposure(profile: ToxicExposureProfile) -> dict:
         )
         if not result["next_action"]:
             result["next_action"] = (
-                f"Call {_cc.VA_CAMP_LEJEUNE} (VA Camp Lejeune helpline) or go to va.gov/Camp-Lejeune. "
+                f"Call VA at {_cc.VA_HEALTH_ENROLLMENT} (health care) or {_cc.VA_MAIN_LINE} (benefits). "
                 "Gather any documentation of your time at Camp Lejeune — orders, housing records, unit records. "
                 "Even approximate dates are enough to start."
             )
-        result["key_resources"].append(f"VA Camp Lejeune helpline — {_cc.VA_CAMP_LEJEUNE}")
+        # Code check 2026-12-16, B8: 1-866-606-8198 was not on any VA page or
+        # search result, so it is no longer shown. Numbers below are from
+        # publichealth.va.gov's Camp Lejeune page.
+        result["key_resources"].append(f"VA health care (Camp Lejeune) — {_cc.VA_HEALTH_ENROLLMENT}")
+        result["key_resources"].append(f"VA Camp Lejeune Family Member Program — {_cc.VA_CAMP_LEJEUNE_FAMILY_PROGRAM}")
 
     # ── TRACK 4: GULF WAR SYNDROME ────────────────────────────────────────────
     if "gulf_war_syndrome" in types or (era == "gulf_war" and "burn_pit" not in types):

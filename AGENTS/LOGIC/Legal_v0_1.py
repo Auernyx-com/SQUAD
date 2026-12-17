@@ -213,8 +213,11 @@ def route_legal(profile: VetLegalProfile) -> dict:
         result["secondary_options"].extend([
             "VA MST Coordinator — every VA facility has one; free, confidential, no report required to access care. "
             f"Call {_cc.VA_MAIN_LINE} to connect with your local coordinator.",
-            "MST-related PTSD/disability claim — VA presumes service connection for conditions related to MST; "
-            "does not require an in-service report. Evidence: buddy statements, behavioral changes, medical records.",
+            # Code check 2026-12-16, B10 (va.gov MST pages): VA does not "presume"
+            # MST; for PTSD it accepts indirect evidence of behavior changes.
+            "MST-related PTSD/disability claim — you do not need to have reported it at the time. "
+            "If there is no direct record, VA accepts indirect evidence of changes in your life or "
+            "behavior after the MST (work changes, transfer requests, treatment records, buddy statements).",
             f"Safe Helpline — {_cc.SAFE_HELPLINE} — DoD confidential sexual assault support",
             "DoD SAPRO — sapr.mil — resources for active duty and veterans",
         ])
@@ -351,8 +354,11 @@ def route_legal(profile: VetLegalProfile) -> dict:
                 "Contact a free, accredited VSO to take over your claim."
             )
         result["notes"].append(
-            "It is illegal to charge veterans a fee for preparing, presenting, or prosecuting "
-            "a VA benefits claim before the VA issues a final decision. Period."
+            # Code check 2026-12-16, B10 (va.gov accredited-representative FAQ).
+            "An accredited attorney or claims agent can charge you a fee only after all three: "
+            "VA has decided your initial claim, VA has a fee agreement signed by both of you, and "
+            "VA has your VA Form 21-22a naming them. Nobody may charge you to file an initial claim. "
+            "VSOs help for free."
         )
 
     # ── TRACK 7: VETERANS TREATMENT COURT ────────────────────────────────────
